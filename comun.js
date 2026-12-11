@@ -191,11 +191,23 @@
             return !c || c.state === "running";
         }
 
+        const faltan = new Set(); // carpetas que no existen en el servidor (p. ej. no subidas a GitHub)
+        const urlDe = (n, c = carpeta()) => `${faltan.has(c) ? CARPETAS.original : c}/${n}.mp3`;
+
         function buffer(n) {
-            const url = `${carpeta()}/${n}.mp3`;
+            const url = urlDe(n);
             if (cache.has(url)) return cache.get(url);
-            const p = fetch(url)
-                .then(r => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
+            const pedir = u => fetch(u).then(r => { if (!r.ok) throw Object.assign(new Error(`${u}: ${r.status}`), { status: r.status }); return r.arrayBuffer(); });
+            const p = pedir(url)
+                .catch(err => {
+                    // Si falta la voz mejorada, usamos la original en vez de quedarnos mudos
+                    if (err.status === 404 && !url.startsWith(CARPETAS.original + "/")) {
+                        if (!faltan.has(carpeta())) console.warn(`No se encuentra ${carpeta()}/: uso la voz original`);
+                        faltan.add(carpeta());
+                        return pedir(urlDe(n));
+                    }
+                    throw err;
+                })
                 .then(ab => contexto().decodeAudioData(ab));
             cache.set(url, p);
             p.catch(() => cache.delete(url));
@@ -204,7 +216,8 @@
 
         async function precargar() {
             if (!contexto()) return;
-            let i = 1;
+            try { await buffer(1); } catch {}
+            let i = 2;
             const trabajador = async () => { while (i <= TOTAL) { const n = i++; try { await buffer(n); } catch {} } };
             await Promise.all([trabajador(), trabajador(), trabajador(), trabajador()]);
         }
@@ -227,7 +240,7 @@
                     return;
                 } catch (e) { console.warn("Web Audio no disponible, uso <audio>", e); }
             }
-            elemento.src = `${carpeta()}/${n}.mp3`;
+            elemento.src = urlDe(n);
             elemento.volume = Math.min(1, volumen());
             elemento.play().catch(() => {});
         }

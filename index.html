@@ -196,6 +196,10 @@
             modal.querySelector("form").addEventListener("submit", e => {
                 e.preventDefault();
                 const val = input.value || "";
+                // En hosting estático (GitHub Pages) no hay servidor: solo comprobación local
+                if (/github\.io$/.test(location.hostname) || location.protocol === "file:") {
+                    return val === DEFAULT_PW ? aceptar() : error();
+                }
                 fetch("/login", {
                     method: "POST",
                     headers: { "Content-Type": "application/x-www-form-urlencoded" },
