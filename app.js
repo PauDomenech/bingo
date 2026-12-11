@@ -1,289 +1,195 @@
-const TOTAL_BALLS = 90;
-const spinButton = document.getElementById("spinButton");
-const bingoGrid = document.getElementById("bingoGrid");
-const ballNumber = document.getElementById("ballNumber");
-const bingoBall = document.getElementById("bingoBall");
-const remainingLabel = document.getElementById("remainingLabel");
-const historyList = document.getElementById("historyList");
-const toggleUtilities = document.getElementById("toggleUtilities");
-const utilityPanel = document.getElementById("utilityPanel");
-const resetButton = document.getElementById("resetButton");
-const confirmModal = document.getElementById("confirmModal");
-const clearHistory = document.getElementById("clearHistory");
+/* Bingo ACEBSA — pantalla de control */
+(() => {
+    "use strict";
+    const B = window.BINGO;
+    B.iniciar({ pagina: "control" });
 
-const STATE_KEY = "acebsa-bingo-state";
-const CHANNEL_NAME = "acebsa-bingo-sync";
-const CLIENT_ID = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `controller-${Date.now()}`;
-const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
+    const $ = s => document.querySelector(s);
+    const btnSacar = $("#btnSacar");
+    const txtSacar = btnSacar.querySelector(".btn-principal-txt");
 
-let availableNumbers = [];
-let drawnNumbers = [];
-let historyWindow = [];
+    let estado = [];          // última lista recibida (más reciente primero)
+    let bloqueado = false;    // evita sacar dos bolas a la vez
+    let seguro = null;
 
-// Audio element for number announcements
-const numberAudio = new Audio();
-numberAudio.preload = "none";
-numberAudio.volume = 1;
-
-const stopNumberAudio = () => {
-    try {
-        numberAudio.pause();
-        numberAudio.currentTime = 0;
-    } catch {}
-};
-
-const playNumberAudio = async (n) => {
-    if (!Number.isInteger(n) || n < 1 || n > TOTAL_BALLS) return;
-    const url = `aud/${n}.mp3`;
-    stopNumberAudio();
-    numberAudio.src = url;
-    try {
-        await numberAudio.play();
-    } catch (err) {
-        // Autoplay or missing file; fail silently
-    }
-};
-
-const buildGrid = () => {
-    if (!bingoGrid) return;
-    const fragment = document.createDocumentFragment();
-    for (let n = 1; n <= TOTAL_BALLS; n += 1) {
-        const cell = document.createElement("div");
-        cell.className = "bingo-cell";
-        cell.dataset.number = String(n);
-        cell.textContent = n.toString().padStart(2, "0");
-        fragment.appendChild(cell);
-    }
-    bingoGrid.appendChild(fragment);
-};
-
-const resetGridMarks = () => {
-    document.querySelectorAll(".bingo-cell.hit").forEach(cell => cell.classList.remove("hit"));
-};
-
-const updateBall = value => {
-    if (!ballNumber || !bingoBall) return;
-    ballNumber.textContent = value ?? "--";
-    bingoBall.classList.remove("pop");
-    void bingoBall.offsetWidth; // reinicia animación
-    if (value) {
-        bingoBall.classList.add("pop");
-    }
-};
-
-const updateRemainingLabel = () => {
-    if (!remainingLabel) return;
-    const count = availableNumbers.length;
-    const label = count === 0 ? "Sin bolas" : `${count} bola${count === 1 ? "" : "s"} restantes`;
-    remainingLabel.textContent = label;
-};
-
-const renderHistory = () => {
-    if (!historyList) return;
-    historyList.innerHTML = "";
-    if (!historyWindow.length) return;
-
-    const fragment = document.createDocumentFragment();
-    historyWindow.forEach(num => {
-        const badge = document.createElement("span");
-        badge.className = "history-item";
-        badge.textContent = num.toString().padStart(2, "0");
-        fragment.appendChild(badge);
-    });
-    historyList.appendChild(fragment);
-};
-
-const markGridCell = number => {
-    if (!bingoGrid) return;
-    const cell = bingoGrid.querySelector(`[data-number="${number}"]`);
-    if (cell) {
-        cell.classList.add("hit");
-    }
-};
-
-const rebuildAvailableNumbers = () => {
-    const drawnSet = new Set(drawnNumbers);
-    availableNumbers = [];
-    for (let i = 1; i <= TOTAL_BALLS; i += 1) {
-        if (!drawnSet.has(i)) {
-            availableNumbers.push(i);
-        }
-    }
-};
-
-const syncSpinButton = () => {
-    if (!spinButton) return;
-    if (!availableNumbers.length) {
-        spinButton.disabled = true;
-        spinButton.textContent = "Bombo vacío";
-    } else {
-        spinButton.disabled = false;
-        spinButton.textContent = "Girar bola";
-    }
-};
-
-const refreshUI = () => {
-    resetGridMarks();
-    drawnNumbers.forEach(markGridCell);
-    updateBall(drawnNumbers[0]);
-    renderHistory();
-    updateRemainingLabel();
-    syncSpinButton();
-};
-
-
-// Sincroniza el estado con Firebase
-const persistState = () => {
-    const payload = { drawn: drawnNumbers, sender: CLIENT_ID };
-    try {
-        localStorage.setItem(STATE_KEY, JSON.stringify(payload));
-    } catch (error) {
-        console.warn("No se pudo guardar el estado del bingo.", error);
-    }
-    syncChannel?.postMessage(payload);
-    // Firebase: guarda el array de bolas extraídas
-    if (window.db) {
-        window.db.ref("bingo/drawnNumbers").set(drawnNumbers);
-    }
-};
-
-
-// Escucha cambios en Firebase y actualiza el estado local
-const adoptState = payload => {
-    if (!payload || !Array.isArray(payload.drawn)) return;
-    drawnNumbers = payload.drawn
-        .map(n => Number(n))
-        .filter(n => Number.isInteger(n) && n >= 1 && n <= TOTAL_BALLS);
-    historyWindow = drawnNumbers.slice(0, 24);
-    rebuildAvailableNumbers();
-    refreshUI();
-};
-
-
-const hydrateState = () => {
-    // Si hay Firebase, escucha en tiempo real
-    if (window.db) {
-        window.db.ref("bingo/drawnNumbers").on("value", function(snapshot) {
-            const arr = snapshot.val();
-            if (Array.isArray(arr)) {
-                adoptState({ drawn: arr });
-            } else {
-                adoptState({ drawn: [] });
-            }
-        });
-        return;
-    }
-    // Fallback local
-    const raw = localStorage.getItem(STATE_KEY);
-    if (!raw) {
-        resetGame();
-        return;
-    }
-    try {
-        const payload = JSON.parse(raw);
-        if (payload && Array.isArray(payload.drawn)) {
-            drawnNumbers = payload.drawn
-                .map(n => Number(n))
-                .filter(n => Number.isInteger(n) && n >= 1 && n <= TOTAL_BALLS);
-            historyWindow = drawnNumbers.slice(0, 24);
-            rebuildAvailableNumbers();
-            refreshUI();
-            return;
-        }
-        resetGame();
-    } catch (error) {
-        console.warn("Estado guardado inválido. Se reiniciará la partida.", error);
-        resetGame();
-    }
-};
-
-const drawNumber = () => {
-    console.log("Girnado Bola")
-    if (!availableNumbers.length) {
-        syncSpinButton();
-        return;
-    }
-
-    const index = Math.floor(Math.random() * availableNumbers.length);
-    const [number] = availableNumbers.splice(index, 1);
-    drawnNumbers = [number, ...drawnNumbers];
-    historyWindow = [number, ...historyWindow].slice(0, 24);
-
-    refreshUI();
-    persistState();
-    
-    // Play audio announcement for the new number
-    playNumberAudio(number);
-};
-
-const resetGame = ({ persist = true } = {}) => {
-    availableNumbers = Array.from({ length: TOTAL_BALLS }, (_, i) => i + 1);
-    drawnNumbers = [];
-    historyWindow = [];
-    refreshUI();
-    if (persist) {
-        persistState();
-    }
-};
-
-const toggleModal = show => {
-    if (!confirmModal) return;
-    confirmModal.classList.toggle("show", show);
-    confirmModal.setAttribute("aria-hidden", String(!show));
-};
-
-const handleModalClick = event => {
-    const target = event.target;
-    if (target.dataset.modal === "cancel" || target === confirmModal) {
-        toggleModal(false);
-    }
-    if (target.dataset.modal === "confirm") {
-        resetGame();
-        toggleModal(false);
-    }
-};
-
-const closePanelsOnOutsideClick = event => {
-    if (!utilityPanel || !toggleUtilities) return;
-    if (!utilityPanel.contains(event.target) && !toggleUtilities.contains(event.target)) {
-        utilityPanel.classList.remove("open");
-    }
-};
-
-const initEvents = () => {
-    spinButton?.addEventListener("click", drawNumber);
-    if (toggleUtilities && utilityPanel) {
-        toggleUtilities.addEventListener("click", () => utilityPanel.classList.toggle("open"));
-        document.addEventListener("click", closePanelsOnOutsideClick);
-    }
-    resetButton?.addEventListener("click", () => toggleModal(true));
-    confirmModal?.addEventListener("click", handleModalClick);
-    clearHistory?.addEventListener("click", () => {
-        historyWindow = [];
-        renderHistory();
-    });
-
-    if (syncChannel) {
-        syncChannel.addEventListener("message", event => adoptState(event.data));
-    }
-
-    window.addEventListener("storage", event => {
-        if (event.key === STATE_KEY && event.newValue) {
-            try {
-                const payload = JSON.parse(event.newValue);
-                adoptState(payload);
-            } catch (error) {
-                console.warn("No se pudo interpretar el estado sincronizado.", error);
-            }
+    const escenario = new B.Escenario({
+        bola: $("#bola"), etiqueta: $("#etiqueta"), numero: $("#numero"), letras: $("#letras"),
+        carton: $("#carton"), ultimas: $("#ultimas"), maxUltimas: 10,
+        contador: $("#contador"), progreso: $("#progreso"), restantes: $("#restantes"),
+        alCambiarAnimacion: activa => {
+            if (!activa) { bloqueado = false; clearTimeout(seguro); }
+            refrescarBoton();
         }
     });
-};
 
-const init = () => {
-    buildGrid();
-    hydrateState();
-    initEvents();
-};
+    function refrescarBoton() {
+        const vacio = estado.length >= B.TOTAL;
+        btnSacar.disabled = vacio || bloqueado || escenario.animando;
+        txtSacar.textContent = vacio ? "Bombo vacío" : (bloqueado || escenario.animando) ? "Girando…" : "Sacar bola";
+        $("#btnDeshacer").disabled = estado.length === 0 || escenario.animando;
+    }
 
-init();
+    B.suscribirEstado(lista => {
+        estado = lista;
+        escenario.procesar(lista);
+        refrescarBoton();
+    });
+    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado));
 
+    /* --------------------------------------------------------------- Acciones */
+    let audioListo = false;
+    async function prepararAudio() {
+        if (audioListo) return;
+        audioListo = true;
+        await B.audio.desbloquear();
+        B.audio.precargar();
+    }
+
+    async function sacarBola() {
+        if (bloqueado || escenario.animando || estado.length >= B.TOTAL) return;
+        prepararAudio();
+        const salidas = new Set(estado);
+        const bombo = [];
+        for (let n = 1; n <= B.TOTAL; n++) if (!salidas.has(n)) bombo.push(n);
+        const arr = new Uint32Array(1);
+        crypto.getRandomValues(arr);
+        const n = bombo[arr[0] % bombo.length];
+
+        bloqueado = true;
+        refrescarBoton();
+        // Por si Firebase no responde, no dejamos el botón bloqueado para siempre
+        seguro = setTimeout(() => { bloqueado = false; refrescarBoton(); }, 6000);
+        btnSacar.animate([{ transform: "scale(.96)" }, { transform: "none" }], { duration: 260, easing: "ease-out" });
+        try { await B.guardarEstado([n, ...estado]); }
+        catch { bloqueado = false; refrescarBoton(); }
+    }
+
+    async function confirmar(titulo, texto, boton = "Confirmar") {
+        const dlg = $("#dlgConfirmar");
+        $("#dlgTitulo").textContent = titulo;
+        $("#dlgTexto").textContent = texto;
+        $("#dlgSi").textContent = boton;
+        dlg.showModal();
+        return new Promise(res => dlg.addEventListener("close", () => res(dlg.returnValue === "si"), { once: true }));
+    }
+
+    async function deshacer() {
+        if (!estado.length || escenario.animando) return;
+        const ultima = estado[0];
+        if (await confirmar("¿Deshacer la última bola?", `El ${B.pad(ultima)} volverá al bombo y se quitará del cartón en todas las pantallas.`, "Deshacer")) {
+            B.audio.parar();
+            await B.guardarEstado(estado.slice(1));
+            B.aviso(`El ${B.pad(ultima)} ha vuelto al bombo`);
+        }
+    }
+
+    async function reiniciar() {
+        cerrarAjustes();
+        if (await confirmar("¿Reiniciar la partida?", "Se borran todas las bolas sacadas y las 90 vuelven al bombo.", "Reiniciar")) {
+            B.audio.parar();
+            await B.guardarEstado([]);
+            B.emitirEvento({ tipo: "cerrar" });
+            B.aviso("Partida reiniciada");
+        }
+    }
+
+    const cantar = tipo => { prepararAudio(); B.emitirEvento({ tipo }); };
+
+    /* ------------------------------------------------------ Comprobar cartón */
+    const dlgComp = $("#dlgComprobar");
+    const txtCarton = $("#txtCarton");
+    const leerNumeros = () => B.limpiar((txtCarton.value.match(/\d+/g) || []).map(Number));
+
+    function previaComprobacion() {
+        const salidas = new Set(estado);
+        const nums = [...new Set(leerNumeros())];
+        const faltan = nums.filter(n => !salidas.has(n));
+        $("#compPrevia").innerHTML = nums.length
+            ? nums.map(n => `<span class="comp-ficha mini ${salidas.has(n) ? "si" : "no"}">${B.pad(n)}</span>`).join("") +
+              `<span class="comp-resumen ${faltan.length ? "ko" : "ok"}">${faltan.length ? `Faltan ${faltan.length}` : "Todo correcto"}</span>`
+            : "";
+        $("#btnMostrarComp").disabled = nums.length === 0;
+    }
+    txtCarton.addEventListener("input", previaComprobacion);
+    function abrirComprobar() {
+        previaComprobacion();
+        dlgComp.showModal();
+        txtCarton.focus();
+        txtCarton.select();
+    }
+    dlgComp.addEventListener("close", () => {
+        if (dlgComp.returnValue === "mostrar") B.emitirEvento({ tipo: "comprobacion", numeros: leerNumeros() });
+    });
+    txtCarton.addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (leerNumeros().length) dlgComp.close("mostrar"); }
+    });
+
+    /* --------------------------------------------------------------- Ajustes */
+    const ajustes = $("#ajustes"), velo = $("#velo");
+    const abrirAjustes = () => { ajustes.classList.add("abierto"); velo.classList.add("visible"); ajustes.setAttribute("aria-hidden", "false"); };
+    const cerrarAjustes = () => { ajustes.classList.remove("abierto"); velo.classList.remove("visible"); ajustes.setAttribute("aria-hidden", "true"); };
+    $("#btnAjustes").addEventListener("click", abrirAjustes);
+    velo.addEventListener("click", cerrarAjustes);
+    ajustes.querySelector("[data-cerrar]").addEventListener("click", cerrarAjustes);
+
+    const segVoz = $("#segVoz");
+    const pintarVoz = () => segVoz.querySelectorAll("button").forEach(b => {
+        const on = b.dataset.v === B.audio.voz();
+        b.classList.toggle("activo", on); b.setAttribute("aria-checked", on);
+    });
+    segVoz.addEventListener("click", e => {
+        const b = e.target.closest("button"); if (!b) return;
+        B.audio.cambiarVoz(b.dataset.v); pintarVoz();
+        prepararAudio().then(() => B.audio.decir(estado[0] || 1 + Math.floor(Math.random() * 90)));
+    });
+    pintarVoz();
+
+    const vol = $("#volumen"), volTxt = $("#volTxt");
+    vol.value = B.audio.volumen();
+    const pintarVol = () => (volTxt.textContent = Math.round(vol.value * 100) + " %");
+    pintarVol();
+    vol.addEventListener("input", () => { B.audio.cambiarVolumen(Number(vol.value)); pintarVol(); });
+    $("#probarVoz").addEventListener("click", async () => {
+        await prepararAudio();
+        B.audio.decir(estado[0] || 1 + Math.floor(Math.random() * 90));
+    });
+
+    const enlazar = (id, clave, defecto, alCambiar) => {
+        const el = $(id);
+        el.checked = B.prefs.leer(clave, defecto);
+        el.addEventListener("change", () => { B.prefs.guardar(clave, el.checked); alCambiar?.(el.checked); });
+        alCambiar?.(el.checked);
+    };
+    const nieve = B.nieve($("#nieve"));
+    enlazar("#optSonido", "sonido-control", true);
+    enlazar("#optEfectos", "efectos", true);
+    enlazar("#optNieve", "nieve", false, on => nieve.activar(on));
+
+    $("#estadoSync").textContent = B.hayFirebase ? "Sincronizado con Firebase" : "Sin Firebase: solo este navegador";
+    $("#estadoSync").classList.toggle("ok", B.hayFirebase);
+
+    /* ---------------------------------------------------------------- Eventos */
+    btnSacar.addEventListener("click", sacarBola);
+    $("#btnDeshacer").addEventListener("click", deshacer);
+    $("#btnReset").addEventListener("click", reiniciar);
+    $("#btnLinea").addEventListener("click", () => cantar("linea"));
+    $("#btnBingo").addEventListener("click", () => cantar("bingo"));
+    $("#btnComprobar").addEventListener("click", abrirComprobar);
+
+    document.addEventListener("keydown", e => {
+        if (document.querySelector("dialog[open]") || document.querySelector(".acceso")) return;
+        if (e.target.closest("input, textarea, select")) return;
+        const k = e.key.toLowerCase();
+        if ((k === " " || k === "enter") && !e.target.closest("button, a")) { e.preventDefault(); sacarBola(); }
+        else if (k === "l") cantar("linea");
+        else if (k === "b") cantar("bingo");
+        else if (k === "c") { e.preventDefault(); abrirComprobar(); }
+        else if (k === "r" && estado[0]) { prepararAudio().then(() => B.audio.decir(estado[0])); }
+        else if (k === "escape") { cerrarAjustes(); B.emitirEvento({ tipo: "cerrar" }); B.cerrarOverlay(); }
+        else if (k === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); deshacer(); }
+    });
+    // El primer clic en cualquier parte desbloquea el audio del navegador
+    document.addEventListener("pointerdown", prepararAudio, { once: true });
+
+    refrescarBoton();
+})();

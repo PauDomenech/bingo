@@ -1,41 +1,27 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Acceso - Bingo Acebsa</title>
-  <link rel="stylesheet" href="styles.css">
-  <style>
-    body{display:flex;align-items:center;justify-content:center;height:100vh;background:#0f1020;color:#f6f2ff}
-    .card{background:rgba(255,255,255,0.04);padding:28px;border-radius:8px;min-width:320px}
-    .field{display:flex;flex-direction:column;margin-bottom:12px}
-    .error{color:#ffb3b3;margin-bottom:8px}
-    a.viewer{display:inline-block;margin-top:8px;color:#cfe9ff}
-  </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Acceso · Bingo ACEBSA</title>
+    <link rel="stylesheet" href="bingo.css">
 </head>
 <body>
-  <div class="card">
-    <h2>Introduce la contraseña</h2>
-    <p>Solo usuarios autorizados pueden entrar a la vista principal.</p>
-    <form method="post" action="/login">
-      <div class="field">
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password" required autofocus>
-      </div>
-      <div>
-        <button type="submit">Entrar</button>
-      </div>
-    </form>
-    <div>
-      <a class="viewer" href="viewer.html">Abrir pantalla para invitados (sin contraseña)</a>
+    <div class="acceso">
+        <form class="acceso-tarjeta" method="post" action="/login">
+            <img src="assets/acebsa.png" alt="ACEBSA">
+            <h2>Control del bingo</h2>
+            <p>Solo para quien dirige la partida.</p>
+            <input id="password" name="password" type="password" placeholder="Contraseña" required autofocus>
+            <span class="acceso-error" id="error"></span>
+            <button class="btn btn-negro" type="submit">Entrar</button>
+            <a href="viewer.html">Abrir la pantalla de invitados (sin contraseña)</a>
+        </form>
     </div>
-    <div class="error">
-      <!-- show error if present -->
-      <script>
-        const params = new URLSearchParams(location.search);
-        if (params.get('error')) document.currentScript.parentElement.textContent = 'Contraseña incorrecta.';
-      </script>
-    </div>
-  </div>
+    <script>
+        if (new URLSearchParams(location.search).get("error")) {
+            document.getElementById("error").textContent = "Contraseña incorrecta";
+        }
+    </script>
 </body>
 </html>

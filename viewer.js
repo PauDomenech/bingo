@@ -1,152 +1,93 @@
-const TOTAL_BALLS = 90;
-const STATE_KEY = "acebsa-bingo-state";
-const CHANNEL_NAME = "acebsa-bingo-sync";
+/* Bingo ACEBSA — pantalla de invitados (proyector) */
+(() => {
+    "use strict";
+    const B = window.BINGO;
+    B.iniciar({ pagina: "invitados" });
+    const $ = s => document.querySelector(s);
 
-const viewerGrid = document.getElementById("viewerGrid");
-const viewerBallNumber = document.getElementById("viewerBallNumber");
-const viewerRemaining = document.getElementById("viewerRemaining");
-const viewerHistory = document.getElementById("viewerHistory");
-
-const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
-
-let drawnNumbers = [];
-let hasInit = false;
-let lastPlayedNumber = null;
-
-// Single reusable audio element for number announcements
-const numberAudio = new Audio();
-numberAudio.preload = "none";
-numberAudio.volume = 1;
-
-const stopNumberAudio = () => {
-    try {
-        numberAudio.pause();
-        numberAudio.currentTime = 0;
-    } catch {}
-};
-
-const playNumberAudio = async (n) => {
-    if (!Number.isInteger(n) || n < 1 || n > TOTAL_BALLS) return;
-    const url = `aud/${n}.mp3`;
-    stopNumberAudio();
-    numberAudio.src = url;
-    lastPlayedNumber = n;
-    try {
-        await numberAudio.play();
-    } catch (err) {
-        // Autoplay or missing file; fail silently
-        // Optionally, could log: console.debug("Audio play skipped", err);
-    }
-};
-
-const buildGrid = () => {
-    if (!viewerGrid) return;
-    const fragment = document.createDocumentFragment();
-    for (let n = 1; n <= TOTAL_BALLS; n += 1) {
-        const cell = document.createElement("div");
-        cell.className = "bingo-cell";
-        cell.dataset.number = String(n);
-        cell.textContent = n.toString().padStart(2, "0");
-        fragment.appendChild(cell);
-    }
-    viewerGrid.appendChild(fragment);
-};
-
-const resetGridMarks = () => {
-    viewerGrid?.querySelectorAll(".bingo-cell.hit").forEach(cell => cell.classList.remove("hit"));
-};
-
-const markGridCell = number => {
-    if (!viewerGrid) return;
-    const cell = viewerGrid.querySelector(`[data-number="${number}"]`);
-    if (cell) {
-        cell.classList.add("hit");
-    }
-};
-
-const updateBall = () => {
-    if (!viewerBallNumber) return;
-    const latest = drawnNumbers[0];
-    viewerBallNumber.textContent = latest ? latest.toString().padStart(2, "0") : "--";
-};
-
-const updateRemaining = () => {
-    if (!viewerRemaining) return;
-    const remaining = TOTAL_BALLS - drawnNumbers.length;
-    viewerRemaining.textContent = remaining === 0 ? "Bombo completo" : `${remaining} bola${remaining === 1 ? "" : "s"} restantes`;
-};
-
-const renderHistory = () => {
-    if (!viewerHistory) return;
-    viewerHistory.innerHTML = "";
-    if (!drawnNumbers.length) return;
-
-    const fragment = document.createDocumentFragment();
-    drawnNumbers.slice(0, 60).forEach(num => {
-        const badge = document.createElement("span");
-        badge.className = "history-item";
-        badge.textContent = num.toString().padStart(2, "0");
-        fragment.appendChild(badge);
+    let estado = [];
+    const escenario = new B.Escenario({
+        bola: $("#bola"), etiqueta: $("#etiqueta"), numero: $("#numero"), letras: $("#letras"),
+        carton: $("#carton"), ultimas: $("#ultimas"), maxUltimas: 8,
+        contador: $("#contador"), progreso: $("#progreso"), restantes: $("#restantes")
     });
-    viewerHistory.appendChild(fragment);
-};
 
+    B.suscribirEstado(lista => { estado = lista; escenario.procesar(lista); });
+    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado));
 
-// Escucha cambios en Firebase y actualiza la vista
-const applyState = payload => {
-    if (!payload || !Array.isArray(payload.drawn)) return;
-    const prevLength = drawnNumbers.length;
-    const prevLatest = drawnNumbers[0];
+    /* ----------------------------------------------------------------- Sonido */
+    // En el proyector el sonido empieza apagado: el navegador exige un clic antes de reproducir.
+    const CLAVE = "sonido-invitados";
+    const pildora = $("#pildoraSonido");
+    const btnSonido = $("#btnSonido");
+    const ICONO_ON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3z" fill="currentColor"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+    const ICONO_OFF = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3z" fill="currentColor"/><path d="M13 8l4 4M17 8l-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
-    drawnNumbers = payload.drawn
-        .map(n => Number(n))
-        .filter(n => Number.isInteger(n) && n >= 1 && n <= TOTAL_BALLS);
-
-    resetGridMarks();
-    drawnNumbers.forEach(markGridCell);
-    updateBall();
-    renderHistory();
-    updateRemaining();
-
-    // Play audio only after initial load, and when latest changes
-    const latest = drawnNumbers[0];
-    const lengthChanged = drawnNumbers.length !== prevLength;
-    const latestChanged = latest && latest !== prevLatest;
-    if (hasInit && latest && (lengthChanged || latestChanged)) {
-        playNumberAudio(latest);
+    let desbloqueado = false;
+    const pintarSonido = () => {
+        const on = B.prefs.leer(CLAVE, false) && desbloqueado;
+        btnSonido.innerHTML = on ? ICONO_ON : ICONO_OFF;
+        btnSonido.classList.toggle("activo", on);
+        pildora.hidden = on;
+    };
+    async function activarSonido(on) {
+        B.prefs.guardar(CLAVE, on);
+        if (on) {
+            desbloqueado = await B.audio.desbloquear();
+            B.audio.precargar();
+            B.audio.campanilla();
+            B.aviso("Sonido activado");
+        } else {
+            B.audio.parar();
+            B.aviso("Sonido desactivado");
+        }
+        pintarSonido();
     }
-};
+    pildora.addEventListener("click", e => { e.stopPropagation(); activarSonido(true); });
+    btnSonido.addEventListener("click", e => { e.stopPropagation(); activarSonido(!(B.prefs.leer(CLAVE, false) && desbloqueado)); });
+    // Si ya estaba activado en una visita anterior, el primer clic en la página lo reactiva
+    document.addEventListener("pointerdown", async () => {
+        if (B.prefs.leer(CLAVE, false) && !desbloqueado) {
+            desbloqueado = await B.audio.desbloquear();
+            B.audio.precargar();
+            pintarSonido();
+        }
+    }, { once: true });
+    pintarSonido();
 
+    /* ------------------------------------------------------- Nieve y pantalla */
+    const nieve = B.nieve($("#nieve"));
+    const pintarNieve = () => {
+        const on = B.prefs.leer("nieve", false);
+        nieve.activar(on);
+        $("#btnNieve").classList.toggle("activo", on);
+    };
+    $("#btnNieve").addEventListener("click", () => { B.prefs.guardar("nieve", !B.prefs.leer("nieve", false)); pintarNieve(); });
+    pintarNieve();
 
-const readStoredState = () => {
-    // Si hay Firebase, escucha en tiempo real
-    if (window.db) {
-        window.db.ref("bingo/drawnNumbers").on("value", function(snapshot) {
-            const arr = snapshot.val();
-            if (Array.isArray(arr)) {
-                applyState({ drawn: arr });
-            } else {
-                applyState({ drawn: [] });
-            }
-            hasInit = true;
-        });
-        return;
-    }
-    // Fallback local
-    const raw = localStorage.getItem(STATE_KEY);
-    if (!raw) {
-        applyState({ drawn: [] });
-        hasInit = true;
-        return;
-    }
-    try {
-        const payload = JSON.parse(raw);
-        applyState(payload);
-        hasInit = true;
-    } catch (error) {
-        console.warn("No se pudo leer el estado guardado para el visor.", error);
-    }
-};
+    const pantallaCompleta = () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen?.().catch(() => {});
+    };
+    $("#btnPantalla").addEventListener("click", pantallaCompleta);
+    document.addEventListener("dblclick", pantallaCompleta);
 
-buildGrid();
-readStoredState();
+    document.addEventListener("keydown", e => {
+        const k = e.key.toLowerCase();
+        if (k === "f") pantallaCompleta();
+        else if (k === "m") activarSonido(!(B.prefs.leer(CLAVE, false) && desbloqueado));
+        else if (k === "escape") B.cerrarOverlay();
+    });
+
+    // Los botones flotantes se esconden si el ratón no se mueve
+    const flotante = $("#flotante");
+    let oculto;
+    const mostrar = () => {
+        flotante.classList.add("visible");
+        document.body.classList.remove("sin-cursor");
+        clearTimeout(oculto);
+        oculto = setTimeout(() => { flotante.classList.remove("visible"); document.body.classList.add("sin-cursor"); }, 2500);
+    };
+    document.addEventListener("pointermove", mostrar);
+    mostrar();
+})();

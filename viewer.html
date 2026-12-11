@@ -3,97 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Display invitados · Bingo Acebsa</title>
-    <meta name="theme-color" content="#101020">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Chivo:wght@400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
-    <!-- ...existing code... -->
-    <!-- Mobile portrait overrides: specialized layout for phones -->
-    <link rel="stylesheet" href="styles.mobile.css" media="screen and (orientation: portrait), screen and (max-width: 768px)">
-        <!-- FORCE INLINE MOBILE FIX: make viewer ball size independent from font-size -->
-        <style id="viewer-mobile-force">
-            @media screen and (orientation: portrait), screen and (max-width: 768px) {
-                /* use CSS variable if available, fallback to 90vw */
-                #viewerBall {
-                    width: var(--ball-size, 50vw) !important;
-                    height: var(--ball-size, 50vw) !important;
-                    max-width: 500px !important;
-                    max-height: 500px !important;
-                    min-width: calc(var(--ball-size, 10vw)) !important;
-                    min-height: calc(var(--ball-size, 10vw)) !important;
-                    border-radius: 50% !important;
-                    display: grid !important;
-                    place-items: center !important;
-                    overflow: hidden !important;
-                    box-shadow: 0 14px 32px rgba(0,0,0,0.35) !important;
-                    font-size: 0 !important; /* decouple font from box sizing */
-                }
-                /* number inside the ball: independent font-size */
-                #viewerBallNumber, #viewerBall > span {
-                    font-size: clamp(28px, 6vw, 72px) !important;
-                    line-height: 1 !important;
-                    display: block !important;
-                }
-            }
-        </style>
+    <title>Bingo ACEBSA · Navidad</title>
+    <meta name="theme-color" content="#F5F5F3">
+    <link rel="preload" href="assets/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="bingo.css">
 </head>
-<body>
-    <div class="atmosphere"></div>
-    <div class="page-shell viewer-shell">
-        <header class="viewer-hero">
-            <div class="viewer-brand">
-                <img class="viewer-logo" src="assets/acebsa.png" alt="Logo Acebsa">
-                <div class="viewer-tagline">
-                    <p class="viewer-note">Bingocebsa.</p>
-                    <h1>El Bingo del turrón y el Jamón Navideño de ACEBSA</h1>
+<body class="pantalla-invitados">
+    <canvas class="nieve" id="nieve" aria-hidden="true"></canvas>
+
+    <header class="cabecera">
+        <img class="logo" src="assets/acebsa.png" alt="ACEBSA">
+        <div class="titulo">
+            <p class="eyebrow">Bingocebsa · Navidad 2026</p>
+            <h1>El bingo del turrón y el jamón</h1>
+        </div>
+        <div class="marcador">
+            <span class="marcador-num"><b id="contador">0</b><small>/90</small></span>
+            <span class="marcador-txt" id="restantes">90 en el bombo</span>
+        </div>
+        <div class="barra"><span id="progreso"></span></div>
+    </header>
+
+    <main class="escenario">
+        <section class="zona-bola">
+            <div class="bola-escena">
+                <div class="bola vacia" id="bola">
+                    <div class="bola-etiqueta" id="etiqueta">
+                        <span class="bola-num" id="numero">--</span>
+                        <img class="bola-logo" src="assets/acebsa.png" alt="">
+                    </div>
+                    <span class="bola-brillo"></span>
                 </div>
+                <span class="bola-sombra"></span>
             </div>
-        </header>
+            <p class="letras" id="letras">Esperando la primera bola</p>
+            <div class="ultimas-bloque">
+                <p class="etiqueta">Últimas bolas</p>
+                <div class="ultimas" id="ultimas"></div>
+            </div>
+        </section>
+        <section class="zona-carton">
+            <div class="tablero">
+                <div class="tablero-cabeza">
+                    <span class="etiqueta">Tablero</span>
+                    <span class="leyenda"><i class="ley-ultima"></i>Última <i class="ley-salida"></i>Ya ha salido</span>
+                </div>
+                <div class="carton" id="carton"></div>
+            </div>
+        </section>
+    </main>
 
-        <main class="viewer-main">
-            <section class="viewer-ball-card">
-                <div class="ball-stack viewer-ball-stack">
-                    <div class="ball-halo"></div>
-                    <div class="bingo-ball viewer-ball" id="viewerBall">
-                        <span id="viewerBallNumber">--</span>
-                    </div>
-                </div>
-                <p id="viewerRemaining" class="viewer-remaining">90 bolas restantes</p>
-                <div class="history-block viewer-history">
-                    <div class="grid-header">
-                        <h2>Últimos números</h2>
-                    </div>
-                    <div class="history-list viewer-history-list" id="viewerHistory"></div>
-                </div>
-            </section>
+    <button class="pildora-sonido" id="pildoraSonido" hidden>
+        <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3z" fill="currentColor"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        Activar sonido en esta pantalla
+    </button>
 
-            <section class="grid-block viewer-grid-block">
-                <div class="grid-header">
-                    <h2>Cartón maestro</h2>
-                </div>
-                <div class="bingo-grid" id="viewerGrid"></div>
-            </section>
-        </main>
+    <div class="flotante" id="flotante">
+        <button class="btn-icono" id="btnSonido" title="Sonido (M)" aria-label="Sonido"></button>
+        <button class="btn-icono" id="btnNieve" title="Nieve" aria-label="Nieve">
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16M3 6l14 8M17 6 3 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button class="btn-icono" id="btnPantalla" title="Pantalla completa (F)" aria-label="Pantalla completa">
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
     </div>
 
-    <!-- Firebase (al final para asegurar disponibilidad global) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyAO5SdwiG0gEDzHJ3dZ4Las9HoeuwOMhNU",
-            authDomain: "bingo-72ff0.firebaseapp.com",
-            databaseURL: "https://bingo-72ff0-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "bingo-72ff0",
-            storageBucket: "bingo-72ff0.appspot.com",
-            messagingSenderId: "350724186302",
-            appId: "1:350724186302:web:5f0bcea952f78632df7eef"
-        };
-        firebase.initializeApp(firebaseConfig);
-        window.db = firebase.database();
-    </script>
+    <script src="firebase-init.js"></script>
+    <script src="comun.js"></script>
     <script src="viewer.js"></script>
 </body>
 </html>
