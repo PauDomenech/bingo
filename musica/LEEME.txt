@@ -1,0 +1,8 @@
+Música de fondo del bingo.
+
+Deja aquí tu canción con el nombre:  fondo.mp3
+
+Suena en bucle y baja de volumen sola cuando se canta un número.
+El volumen y cuánto baja se cambian en Ajustes (pantalla de control).
+También puedes elegir otra canción desde Ajustes sin moverla aquí
+(se guarda en ese navegador).

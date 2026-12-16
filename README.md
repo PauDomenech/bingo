@@ -54,6 +54,14 @@ Reglas de Firebase necesarias:
 }
 ```
 
+## Fotos de los premios
+
+Deja las fotos en **`premios/`** con los nombres que indica `premios/LEEME.txt` (tele.jpg, lote.jpg, airpods.jpg, jamon.jpg, detalle.jpg). Salen en el programa del pie, junto a lo que se juega, en el aviso de cambio de partida y en la celebración. Si falta una, se ve el dibujo del cartón.
+
+## Música de fondo
+
+Deja la canción en **`musica/fondo.mp3`**. Suena en bucle y baja sola cuando se canta un número o hay celebración. En Ajustes: encender/apagar, volumen, cuánto baja al cantar, elegir otra canción (se guarda en ese navegador) y *Probar bajada*. En la pantalla de invitados hay un botón de nota musical arriba a la derecha (sale al mover el ratón).
+
 ## Voces
 
 | Carpeta | Qué es |
@@ -85,7 +93,9 @@ En la pantalla de invitados: **F** o doble clic = pantalla completa, **M** = son
 - `app.js` / `viewer.js` — lógica de cada pantalla
 - `bingo.css` — estilos
 - `firebase-init.js` — configuración de Firebase
-- `assets/fonts/` — tipografía Inter en local (no depende de internet)
+- `assets/fonts/` — tipografía Archivo en local (no depende de internet)
+- `premios/` — fotos de los premios
+- `musica/` — música de fondo
 - `version_anterior/` — copia de la interfaz anterior
 
 Firebase usa las mismas rutas que antes (`bingo/drawnNumbers`) y una nueva, `bingo/evento`, para las celebraciones y comprobaciones.

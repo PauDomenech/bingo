@@ -46,9 +46,11 @@
             desbloqueado = await B.audio.desbloquear();
             B.audio.precargar();
             B.audio.campanilla();
+            if (B.prefs.leer("musica-invitados", true)) B.audio.musica.encender();
             B.aviso("Sonido activado");
         } else {
             B.audio.parar();
+            B.audio.musica.apagar();
             B.aviso("Sonido desactivado");
         }
         pintarSonido();
@@ -60,9 +62,23 @@
         if (B.prefs.leer(CLAVE, false) && !desbloqueado) {
             desbloqueado = await B.audio.desbloquear();
             B.audio.precargar();
+            if (B.prefs.leer("musica-invitados", true)) B.audio.musica.encender();
             pintarSonido();
         }
     }, { once: true });
+
+    // Música de fondo en esta pantalla (solo suena si el sonido está activado)
+    const btnMusica = $("#btnMusica");
+    const pintarMusica = () => btnMusica.classList.toggle("activo", B.prefs.leer("musica-invitados", true));
+    btnMusica.addEventListener("click", e => {
+        e.stopPropagation();
+        const on = !B.prefs.leer("musica-invitados", true);
+        B.prefs.guardar("musica-invitados", on);
+        if (on && desbloqueado && B.prefs.leer(CLAVE, false)) B.audio.musica.encender(); else B.audio.musica.apagar();
+        B.aviso(on ? "Música activada" : "Música desactivada");
+        pintarMusica();
+    });
+    pintarMusica();
     pintarSonido();
 
     /* ------------------------------------------------------- Nieve y pantalla */

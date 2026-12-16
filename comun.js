@@ -240,45 +240,87 @@
         document.documentElement.dataset.carton = info.carton || "rojo";
     }
 
-    /* Tira con el programa completo de premios */
+    /* Foto del premio de un paso (línea → fotoLinea; bingo/antiquina → foto) */
+    const fotoDe = info => !info || info.fin ? "" : (info.fase === "linea" ? (info.p.fotoLinea || "") : (info.p.foto || ""));
+    // Si la foto no existe, el contenedor muestra la ilustración del cartón
+    const htmlFoto = (src, alt = "") => src
+        ? `<img src="${src}" alt="${alt}" loading="eager" onerror="this.parentElement.classList.add('sin-foto');this.remove()">`
+        : "";
+    const contenedorFoto = (src, clase, alt) =>
+        `<div class="${clase}${src ? "" : " sin-foto"}">${htmlFoto(src, alt)}${miniCarton()}</div>`;
+    function miniCarton() {
+        const filas = Array.from({ length: 3 }, (_, r) =>
+            `<div class="mini-fila">${Array.from({ length: 9 }, (_, c) => `<i class="${(r * 7 + c * 3) % 5 < 2 ? "lleno" : ""}"></i>`).join("")}</div>`).join("");
+        return `<div class="mini-carton" aria-hidden="true">${filas}</div>`;
+    }
+
+    /* Programa completo de premios (pie de pantalla) */
     function pintarPrograma(caja, info) {
         if (!caja) return;
         caja.innerHTML = PREMIOS.map((p, i) => {
             const estado = info.fin || i < info.partida ? "hecho" : i === info.partida ? "actual" : "pendiente";
-            const detalle = p.tipo === "antiquina"
-                ? `<span>Premio: ${p.premio}</span>`
-                : `<span>Línea: ${p.linea}</span><span>Bingo: ${p.bingo}</span>`;
+            const carton = (window.CARTONES?.[p.carton]?.nombre) || p.carton;
+            const premios = p.tipo === "antiquina" ? `Premio: ${p.premio}` : `Línea: ${p.linea}. Bingo: ${p.bingo}`;
+            const nota = p.continua ? `Cartón ${carton}, con las bolas de la partida anterior` : `Cartón ${carton}`;
             const ahora = estado === "actual"
-                ? `<em class="prog-ahora">${info.fase === "antiquina" ? "Jugando" : "Ahora: " + info.nombreFase.toLowerCase()}</em>` : "";
-            const enlace = p.continua ? `<span class="prog-enlace" title="Mismo cartón y mismas bolas">mismas bolas</span>` : "";
-            return `${enlace}<div class="prog-item ${estado}" data-carton="${p.carton}">
-                <span class="prog-num">${estado === "hecho"
-                    ? `<svg viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-                    : i + 1}</span>
+                ? `<em class="prog-estado">${info.fase === "antiquina" ? "Se juega ahora" : info.fase === "linea" ? "Se juega la línea" : "Se juega el bingo"}</em>`
+                : estado === "hecho" ? `<em class="prog-estado">Jugada</em>` : "";
+            return `<div class="prog-item ${estado}" data-carton="${p.carton}">
+                ${contenedorFoto(p.foto, "prog-foto", "")}
                 <div class="prog-texto">
                     <strong>${p.nombre}</strong>
-                    <small><i class="punto-carton"></i>Cartón ${(window.CARTONES?.[p.carton]?.nombre) || p.carton}</small>
-                    <div class="prog-detalle">${detalle}</div>
+                    <small>${nota}</small>
+                    <small>${premios}</small>
+                    ${ahora}
                 </div>
-                ${ahora}
             </div>`;
         }).join("");
     }
 
-    /* Rótulo "Ahora jugamos" encima de la bola */
+    /* Rótulo de lo que se juega ahora, encima de la bola */
     function pintarAhora(caja, info) {
         if (!caja) return;
         if (info.fin) {
-            caja.innerHTML = `<p class="ahora-eyebrow">Bingo terminado</p><h2 class="ahora-titulo">¡Gracias por jugar!</h2>`;
+            caja.innerHTML = `<div class="ahora-texto"><h2 class="ahora-titulo">Fin del bingo</h2><p class="ahora-premio">Gracias por jugar. Felices fiestas.</p></div>`;
             return;
         }
         const regla = info.fase === "antiquina"
             ? `<p class="ahora-regla">Todos de pie. Si sale uno de tus números, siéntate. Gana el último que quede de pie.</p>` : "";
         caja.innerHTML = `
-            <p class="ahora-eyebrow"><span>Partida ${info.partida + 1} de ${info.total}</span><span class="chip-carton"><i class="punto-carton"></i>Cartón ${info.nombreCarton}</span></p>
-            <h2 class="ahora-titulo">${info.nombreFase}<span class="ahora-premio">${info.premio}</span></h2>
-            ${regla}`;
+            ${contenedorFoto(fotoDe(info), "ahora-foto", info.premio)}
+            <div class="ahora-texto">
+                <p class="ahora-partida"><i class="muestra"></i>Partida ${info.partida + 1} de ${info.total}, cartón ${info.nombreCarton}</p>
+                <h2 class="ahora-titulo">${info.nombreFase}</h2>
+                <p class="ahora-premio">Premio: ${info.premio}</p>
+                ${regla}
+            </div>`;
     }
+
+    /* ------------------------------------------- Almacén local (IndexedDB) */
+    // Guarda la canción elegida en Ajustes para que siga ahí al recargar
+    const almacen = (() => {
+        let base = null;
+        const abrir = () => base || (base = new Promise((res, rej) => {
+            const r = indexedDB.open("bingo-acebsa", 1);
+            r.onupgradeneeded = () => r.result.createObjectStore("archivos");
+            r.onsuccess = () => res(r.result);
+            r.onerror = () => rej(r.error);
+        }));
+        const tx = async (modo, fn) => {
+            const db = await abrir();
+            return new Promise((res, rej) => {
+                const t = db.transaction("archivos", modo);
+                const q = fn(t.objectStore("archivos"));
+                t.oncomplete = () => res(q?.result);
+                t.onerror = () => rej(t.error);
+            });
+        };
+        return {
+            leer: k => tx("readonly", s => s.get(k)),
+            guardar: (k, v) => tx("readwrite", s => s.put(v, k)),
+            borrar: k => tx("readwrite", s => s.delete(k))
+        };
+    })();
 
     /* ------------------------------------------------------------------ Audio */
     const audio = (() => {
@@ -360,12 +402,109 @@
                     const s = ctx.createBufferSource();
                     s.buffer = b; s.connect(ganancia); s.start();
                     fuente = s;
-                    return;
+                    // Devuelve una promesa que se cumple cuando termina la voz
+                    return new Promise(res => { s.onended = res; setTimeout(res, (b.duration + 1) * 1000); });
                 } catch (e) { console.warn("Web Audio no disponible, uso <audio>", e); }
             }
             elemento.src = urlDe(n);
             elemento.volume = Math.min(1, volumen());
-            elemento.play().catch(() => {});
+            return new Promise(res => {
+                elemento.onended = res;
+                elemento.play().catch(res);
+                setTimeout(res, 8000);
+            });
+        }
+
+        /* ---------- Música de fondo: suena en bucle y baja cuando se canta ---------- */
+        const musica = (() => {
+            const el = new Audio();
+            el.loop = true;
+            el.preload = "auto";
+            let nodo = null, g = null, temporizador = null, urlActual = "", objetoURL = "";
+            const vol = () => Number(prefs.leer("musica-vol", 0.35));
+            const baja = () => Number(prefs.leer("musica-baja", 0.2));   // fracción del volumen mientras se canta
+            let bajada = false;
+
+            el.addEventListener("error", () => {
+                if (urlActual) aviso(`No encuentro la canción (${urlActual.startsWith("blob:") ? "elegida en Ajustes" : urlActual}). Déjala en musica/fondo.mp3`, 6000);
+            });
+
+            async function fuenteMusica() {
+                try {
+                    const blob = await almacen.leer("musica");
+                    if (blob) {
+                        if (objetoURL) URL.revokeObjectURL(objetoURL);
+                        objetoURL = URL.createObjectURL(blob);
+                        return { url: objetoURL, nombre: blob.name || "canción elegida" };
+                    }
+                } catch {}
+                return { url: "musica/fondo.mp3", nombre: "musica/fondo.mp3" };
+            }
+
+            function conectar() {
+                const c = contexto();
+                if (!c || nodo) return;
+                try {
+                    nodo = c.createMediaElementSource(el);
+                    g = c.createGain();
+                    g.gain.value = bajada ? vol() * baja() : vol();
+                    nodo.connect(g); g.connect(c.destination);
+                } catch (e) { console.warn("Música sin Web Audio", e); nodo = null; g = null; }
+            }
+
+            function rampa(valor, segundos) {
+                if (g && ctx) {
+                    const t = ctx.currentTime;
+                    g.gain.cancelScheduledValues(t);
+                    g.gain.setValueAtTime(g.gain.value, t);
+                    g.gain.linearRampToValueAtTime(valor, t + segundos);
+                } else {
+                    el.volume = Math.max(0, Math.min(1, valor));
+                }
+            }
+
+            async function cargar() {
+                const f = await fuenteMusica();
+                if (f.url !== urlActual) { urlActual = f.url; el.src = f.url; }
+                return f;
+            }
+
+            return {
+                async encender() {
+                    await cargar();
+                    conectar();
+                    await desbloquear();
+                    if (!g) el.volume = bajada ? vol() * baja() : vol();
+                    try { await el.play(); } catch (e) { if (e.name !== "AbortError") console.warn("Música:", e); }
+                },
+                apagar() { el.pause(); },
+                sonando: () => !el.paused,
+                bajar() {
+                    clearTimeout(temporizador);
+                    bajada = true;
+                    rampa(vol() * baja(), 0.35);
+                },
+                subir(retardo = 500) {
+                    clearTimeout(temporizador);
+                    temporizador = setTimeout(() => { bajada = false; rampa(vol(), 1.6); }, retardo);
+                },
+                aplicarVolumen() { rampa(bajada ? vol() * baja() : vol(), 0.2); },
+                async cambiarArchivo(fichero) {
+                    if (fichero) await almacen.guardar("musica", fichero); else await almacen.borrar("musica");
+                    const sonaba = !el.paused;
+                    const f = await cargar();
+                    if (sonaba) { try { await el.play(); } catch {} }
+                    return f.nombre;
+                },
+                async nombre() { return (await fuenteMusica()).nombre; }
+            };
+        })();
+
+        /* Canta un número bajando la música mientras habla */
+        async function cantar(n) {
+            const conMusica = musica.sonando();
+            if (conMusica) musica.bajar();
+            try { await decir(n); } finally { if (conMusica) musica.subir(450); }
         }
 
         function tono(notas) {
@@ -385,7 +524,7 @@
 
         const efectos = () => prefs.leer("efectos", true);
         return {
-            desbloquear, precargar, decir, parar,
+            desbloquear, precargar, decir, parar, cantar, musica,
             voz,
             cambiarVoz(v) { prefs.guardar("voz", v); cache.clear(); precargar(); },
             cambiarVolumen(v) { prefs.guardar("volumen", v); if (ganancia) ganancia.gain.value = v; elemento.volume = Math.min(1, v); },
@@ -394,6 +533,7 @@
             campanilla() { if (efectos()) tono([{ f: 1318.5, d: 0.55, v: 0.16 }, { f: 1975.5, t: 0.07, d: 0.7, v: 0.1 }]); },
             fanfarria(tipo) {
                 if (!efectos()) return;
+                if (musica.sonando()) { musica.bajar(); musica.subir(1800); }
                 const T = "triangle";
                 const base = tipo === "bingo"
                     ? [[523.3, 0], [659.3, .12], [784, .24], [1046.5, .36], [784, .52], [1046.5, .64]]
@@ -526,7 +666,7 @@
             if (progreso) progreso.style.transform = `scaleX(${lista.length / TOTAL})`;
             if (restantes) {
                 const r = TOTAL - lista.length;
-                restantes.textContent = r === 0 ? "Bombo vacío" : `quedan ${r}`;
+                restantes.textContent = r === 0 ? "bombo vacío" : `(quedan ${r})`;
             }
         }
 
@@ -573,7 +713,11 @@
                 numero.textContent = pad(n);
             }
 
-            if (sonido) setTimeout(() => { audio.campanilla(); setTimeout(() => audio.decir(n), 160); }, lento ? 380 : 0);
+            if (sonido) setTimeout(() => {
+                if (audio.musica.sonando()) audio.musica.bajar();
+                audio.campanilla();
+                setTimeout(() => audio.cantar(n), 160);
+            }, lento ? 380 : 0);
 
             if (letras) {
                 setTimeout(() => {
@@ -757,20 +901,6 @@
 
     const conSonido = () => prefs.leer("sonido-" + PAGINA, PAGINA === "control");
 
-    function celebrar(tipo, salidas = [], premio = "") {
-        const palabra = NOMBRE_FASE[tipo] || "Bingo";
-        const pastilla = tipo === "bingo" ? "Tenemos" : tipo === "antiquina" ? "Queda uno de pie" : "Han cantado";
-        const o = abrirOverlay(`
-            <div class="cel">
-                <span class="cel-pastilla">${pastilla}</span>
-                <h2 class="cel-palabra"><span class="mascara"><span>${palabra}</span></span><i class="cel-punto"></i></h2>
-                ${premio ? `<p class="cel-premio">Premio <strong>${premio}</strong></p>` : ""}
-                <p class="cel-sub">Comprobando cartón<span class="puntos"><i></i><i></i><i></i></span></p>
-            </div>`, "celebracion", 12000);
-        if (conSonido()) audio.fanfarria(tipo === "linea" ? "linea" : "bingo");
-        llover(o, salidas, tipo === "linea" ? 26 : Math.min(90, Math.max(60, salidas.length)));
-    }
-
     /* modo "antiquina": el cartón es bueno si NINGUNO de sus números ha salido */
     function comprobar(numeros, salidas, modo = "normal") {
         const anti = modo === "antiquina";
@@ -820,55 +950,61 @@
         return { ok, malos, total: lista.length };
     }
 
-    /* Anuncio al cambiar de paso: qué se juega, qué premio y con qué cartón */
+    /* Anuncio al cambiar de paso: qué se juega, el premio (con foto) y qué cartón */
     function anunciar(info, anterior) {
         if (info.fin) {
             const o = abrirOverlay(`
                 <div class="cel">
-                    <span class="cel-pastilla">Bingo de Navidad</span>
-                    <h2 class="cel-palabra cel-palabra-mini"><span class="mascara"><span>Fin del bingo</span></span><i class="cel-punto"></i></h2>
-                    <p class="cel-sub">Gracias a todos por jugar. ¡Felices fiestas!</p>
+                    <h2 class="cel-palabra"><span class="mascara"><span>Fin del bingo</span></span></h2>
+                    <p class="cel-sub">Gracias por jugar. Felices fiestas.</p>
                 </div>`, "celebracion", 15000);
             llover(o, [], 60);
             return;
         }
         const nueva = !anterior || anterior.fin || anterior.partida !== info.partida;
         const mismasBolas = nueva && info.p.continua && anterior && anterior.partida === info.partida - 1;
-        let titulo, texto;
+        let fase, texto;
         if (info.fase === "antiquina") {
-            titulo = "Antiquina";
-            texto = "Todos de pie. Si sale uno de tus números, siéntate. Gana el último que quede de pie.";
+            fase = "Antiquina";
+            texto = `Todos de pie con el cartón ${info.nombreCarton}. Si sale uno de tus números, siéntate. Gana el último que quede de pie.`;
         } else if (info.fase === "linea") {
-            titulo = "Jugamos a línea";
+            fase = "Se juega la línea";
             texto = mismasBolas
-                ? `Seguimos con el cartón ${info.nombreCarton} y las mismas bolas. Ahora vamos a por la línea.`
-                : nueva ? `Preparad el cartón ${info.nombreCarton}. Empieza una partida nueva.` : `Seguimos con el cartón ${info.nombreCarton}.`;
+                ? `Seguimos con el cartón ${info.nombreCarton} y con las bolas que ya han salido.`
+                : nueva ? `Preparad el cartón ${info.nombreCarton}. Las bolas vuelven al bombo.` : `Seguimos con el cartón ${info.nombreCarton}.`;
         } else {
-            titulo = "Ahora, a bingo";
-            texto = `Seguimos con el cartón ${info.nombreCarton} y las mismas bolas. Ahora, cartón completo.`;
+            fase = "Se juega el bingo";
+            texto = `Mismo cartón ${info.nombreCarton} y mismas bolas. Ahora hay que completar el cartón entero.`;
         }
-        const filas = Array.from({ length: 3 }, (_, r) =>
-            `<div class="mini-fila">${Array.from({ length: 9 }, (_, c) => `<i class="${(r * 7 + c * 3) % 5 < 2 ? "lleno" : ""}"></i>`).join("")}</div>`).join("");
         const o = abrirOverlay(`
             <div class="anuncio" data-carton="${info.carton}">
-                <div class="anuncio-carton" aria-hidden="true">
-                    <div class="mini-carton">${filas}</div>
-                    <span>Cartón ${info.nombreCarton}</span>
-                </div>
+                ${contenedorFoto(fotoDe(info), "anuncio-foto", info.premio)}
                 <div class="anuncio-texto">
-                    <span class="cel-pastilla">Partida ${info.partida + 1} de ${info.total} · ${info.p.nombre}</span>
-                    <h2 class="anuncio-titulo">${titulo}</h2>
-                    <p class="anuncio-premio">Premio <strong>${info.premio}</strong></p>
+                    <p class="anuncio-partida"><i class="muestra"></i>Partida ${info.partida + 1} de ${info.total}, cartón ${info.nombreCarton}</p>
+                    <h2 class="anuncio-titulo">${info.premio}</h2>
+                    <p class="anuncio-fase">${fase}</p>
                     <p class="anuncio-sub">${texto}</p>
                 </div>
-            </div>`, "anunciando", 10000);
+            </div>`, "anunciando", 11000);
         o.querySelector(".anuncio").addEventListener("click", () => cerrarOverlay());
         if (conSonido()) audio.campanilla();
     }
 
+    function celebrar(tipo, salidas = [], premio = "", foto = "") {
+        const palabra = NOMBRE_FASE[tipo] || "Bingo";
+        const o = abrirOverlay(`
+            <div class="cel">
+                <h2 class="cel-palabra"><span class="mascara"><span>¡${palabra}!</span></span></h2>
+                ${premio ? `<div class="cel-premio">${foto ? contenedorFoto(foto, "cel-foto", premio) : ""}<p>Premio: ${premio}</p></div>` : ""}
+                <p class="cel-sub">Comprobando cartón<span class="puntos"><i></i><i></i><i></i></span></p>
+            </div>`, "celebracion", 12000);
+        if (conSonido()) audio.fanfarria(tipo === "linea" ? "linea" : "bingo");
+        llover(o, salidas, tipo === "linea" ? 26 : Math.min(90, Math.max(60, salidas.length)));
+    }
+
     function manejarEvento(ev, salidas, modo = () => "normal") {
         if (!ev) return;
-        if (["linea", "bingo", "antiquina"].includes(ev.tipo)) celebrar(ev.tipo, salidas(), ev.premio || "");
+        if (["linea", "bingo", "antiquina"].includes(ev.tipo)) celebrar(ev.tipo, salidas(), ev.premio || "", ev.foto || "");
         else if (ev.tipo === "comprobacion") comprobar(ev.numeros, salidas(), ev.modo || modo());
         else if (ev.tipo === "cerrar") cerrarOverlay();
     }
@@ -916,6 +1052,6 @@
         iniciar({ pagina }) { PAGINA = pagina; document.documentElement.dataset.pagina = pagina; },
         suscribirEstado, guardarEstado, suscribirEvento, emitirEvento,
         audio, Escenario, celebrar, comprobar, cerrarOverlay, manejarEvento, nieve,
-        PREMIOS, PASOS, infoPaso, vaciaBombo, suscribirPaso, guardarPaso, aplicarTema, pintarPrograma, pintarAhora, anunciar
+        PREMIOS, PASOS, infoPaso, fotoDe, vaciaBombo, suscribirPaso, guardarPaso, aplicarTema, pintarPrograma, pintarAhora, anunciar
     };
 })();

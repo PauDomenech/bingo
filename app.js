@@ -77,6 +77,7 @@
         audioListo = true;
         await B.audio.desbloquear();
         B.audio.precargar();
+        if (B.prefs.leer("musica-control", true)) B.audio.musica.encender();
     }
 
     async function sacarBola() {
@@ -141,7 +142,7 @@
     const cantar = () => {
         if (info.fin) return;
         prepararAudio();
-        B.emitirEvento({ tipo: info.fase, premio: info.premio });
+        B.emitirEvento({ tipo: info.fase, premio: info.premio, foto: B.fotoDe(info) });
     };
 
     /* Da por buena la línea / bingo / antiquina y pasa al siguiente paso del programa */
@@ -222,7 +223,7 @@
     segVoz.addEventListener("click", e => {
         const b = e.target.closest("button"); if (!b) return;
         B.audio.cambiarVoz(b.dataset.v); pintarVoz();
-        prepararAudio().then(() => B.audio.decir(estado[0] || 1 + Math.floor(Math.random() * 90)));
+        prepararAudio().then(() => B.audio.cantar(estado[0] || 1 + Math.floor(Math.random() * 90)));
     });
     pintarVoz();
 
@@ -233,7 +234,38 @@
     vol.addEventListener("input", () => { B.audio.cambiarVolumen(Number(vol.value)); pintarVol(); });
     $("#probarVoz").addEventListener("click", async () => {
         await prepararAudio();
-        B.audio.decir(estado[0] || 1 + Math.floor(Math.random() * 90));
+        B.audio.cantar(estado[0] || 1 + Math.floor(Math.random() * 90));
+    });
+
+    /* Música de fondo */
+    const musicaVol = $("#musicaVol"), musicaBaja = $("#musicaBaja");
+    musicaVol.value = B.prefs.leer("musica-vol", 0.35);
+    musicaBaja.value = B.prefs.leer("musica-baja", 0.2);
+    const pintarMusica = () => {
+        $("#musicaVolTxt").textContent = Math.round(musicaVol.value * 100) + " %";
+        $("#musicaBajaTxt").textContent = Math.round(musicaBaja.value * 100) + " %";
+    };
+    pintarMusica();
+    musicaVol.addEventListener("input", () => { B.prefs.guardar("musica-vol", Number(musicaVol.value)); B.audio.musica.aplicarVolumen(); pintarMusica(); });
+    musicaBaja.addEventListener("input", () => { B.prefs.guardar("musica-baja", Number(musicaBaja.value)); B.audio.musica.aplicarVolumen(); pintarMusica(); });
+    const pintarArchivo = async () => {
+        const nombre = await B.audio.musica.nombre();
+        $("#musicaArchivo").textContent = "Canción: " + nombre;
+        $("#musicaQuitar").hidden = nombre === "musica/fondo.mp3";
+    };
+    pintarArchivo();
+    $("#musicaFichero").addEventListener("change", async e => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        await B.audio.musica.cambiarArchivo(f);
+        pintarArchivo();
+        B.aviso("Canción guardada en este navegador");
+    });
+    $("#musicaQuitar").addEventListener("click", async () => { await B.audio.musica.cambiarArchivo(null); pintarArchivo(); });
+    $("#musicaProbar").addEventListener("click", async () => {
+        await prepararAudio();
+        if (!B.audio.musica.sonando()) await B.audio.musica.encender();
+        setTimeout(() => B.audio.cantar(estado[0] || 1 + Math.floor(Math.random() * 90)), 1200);
     });
 
     const enlazar = (id, clave, defecto, alCambiar) => {
@@ -244,6 +276,10 @@
     };
     const nieve = B.nieve($("#nieve"));
     enlazar("#optSonido", "sonido-control", true);
+    enlazar("#optMusica", "musica-control", true, on => {
+        if (!audioListo) return;
+        on ? B.audio.musica.encender() : B.audio.musica.apagar();
+    });
     enlazar("#optEfectos", "efectos", true);
     enlazar("#optNieve", "nieve", false, on => nieve.activar(on));
 
@@ -275,7 +311,7 @@
         else if (k === "l" || k === "b") cantar();
         else if (k === "n") seguir();
         else if (k === "c") { e.preventDefault(); abrirComprobar(); }
-        else if (k === "r" && estado[0]) { prepararAudio().then(() => B.audio.decir(estado[0])); }
+        else if (k === "r" && estado[0]) { prepararAudio().then(() => B.audio.cantar(estado[0])); }
         else if (k === "escape") { cerrarAjustes(); B.emitirEvento({ tipo: "cerrar" }); B.cerrarOverlay(); }
         else if (k === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); deshacer(); }
     });

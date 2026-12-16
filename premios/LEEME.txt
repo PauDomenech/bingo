@@ -1,0 +1,12 @@
+Fotos de los premios del bingo.
+
+Deja aquí las fotos con estos nombres (los puedes cambiar en premios.js):
+
+  tele.jpg      -> Tele (bingo de la partida 1)
+  lote.jpg      -> Lote de Navidad (bingo de la partida 2)
+  airpods.jpg   -> AirPods (antiquina)
+  jamon.jpg     -> Jamón (bingo de la partida 4)
+  detalle.jpg   -> Detalle de las líneas
+
+Mejor fotos horizontales, con el producto centrado y fondo limpio.
+Si falta una foto, la pantalla muestra el dibujo del cartón en su lugar.

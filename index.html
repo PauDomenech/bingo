@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Control · Bingo ACEBSA</title>
-    <meta name="theme-color" content="#F5F5F3">
-    <link rel="preload" href="assets/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+    <meta name="theme-color" content="#F7F7F5">
+    <link rel="preload" href="assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="bingo.css">
 </head>
 <body class="pantalla-control">
@@ -13,14 +13,8 @@
 
     <header class="cabecera">
         <img class="logo" src="assets/acebsa.png" alt="ACEBSA">
-        <div class="titulo">
-            <p class="eyebrow">Bingocebsa · Navidad 2026 · <span class="sello-control">Control</span></p>
-            <h1>El bingo del turrón y el jamón</h1>
-        </div>
-        <div class="marcador">
-            <span class="marcador-num"><b id="contador">0</b><small>/90</small></span>
-            <span class="marcador-txt" id="restantes">90 en el bombo</span>
-        </div>
+        <h1 class="titulo">El bingo del turrón y el jamón<span class="sello-control">control</span></h1>
+        <p class="marcador"><b id="contador">0</b> de 90 <small id="restantes"></small></p>
         <div class="cabecera-acciones">
             <a class="btn btn-sutil" href="viewer.html" target="_blank" rel="noopener" title="Abrir en el proyector">
                 Pantalla invitados
@@ -33,7 +27,6 @@
         <div class="barra"><span id="progreso"></span></div>
     </header>
 
-    <nav class="programa" id="programa" aria-label="Programa de premios"></nav>
 
     <main class="escenario">
         <section class="zona-bola">
@@ -68,21 +61,17 @@
             </div>
 
             <div class="ultimas-bloque">
-                <p class="etiqueta">Últimas bolas</p>
+                <p class="etiqueta">Anteriores</p>
                 <div class="ultimas" id="ultimas"></div>
             </div>
         </section>
 
         <section class="zona-carton">
-            <div class="tablero">
-                <div class="tablero-cabeza">
-                    <span class="etiqueta">Tablero</span>
-                    <span class="leyenda"><i class="ley-ultima"></i>Última <i class="ley-salida"></i>Ya ha salido</span>
-                </div>
-                <div class="carton" id="carton"></div>
-            </div>
+            <div class="tablero"><div class="carton" id="carton"></div></div>
         </section>
     </main>
+
+    <footer class="programa" id="programa" aria-label="Programa de premios"></footer>
 
     <!-- Ajustes -->
     <div class="velo" id="velo"></div>
@@ -99,6 +88,21 @@
             <select id="selPaso" class="selector"></select>
             <p class="ayuda">Para corregir si se ha avanzado por error. No toca las bolas.</p>
             <button id="btnEmpezar" class="btn btn-peligro">Empezar de nuevo desde la partida 1</button>
+        </div>
+
+        <div class="ajuste">
+            <span class="ajuste-titulo">Música de fondo</span>
+            <label class="interruptor"><input type="checkbox" id="optMusica"><span></span>Música en esta pantalla</label>
+            <label class="ajuste-titulo" for="musicaVol">Volumen de la música <output id="musicaVolTxt">35 %</output></label>
+            <input type="range" id="musicaVol" min="0" max="1" step="0.05">
+            <label class="ajuste-titulo" for="musicaBaja">Cuando se canta un número, baja al <output id="musicaBajaTxt">20 %</output></label>
+            <input type="range" id="musicaBaja" min="0" max="0.8" step="0.05">
+            <p class="ayuda" id="musicaArchivo">Canción: musica/fondo.mp3</p>
+            <div class="fila-botones">
+                <label class="btn btn-sutil">Elegir otra canción<input type="file" id="musicaFichero" accept="audio/*" hidden></label>
+                <button id="musicaQuitar" class="btn btn-sutil" hidden>Volver a la de la carpeta</button>
+                <button id="musicaProbar" class="btn btn-sutil">Probar bajada</button>
+            </div>
         </div>
 
         <div class="ajuste">
