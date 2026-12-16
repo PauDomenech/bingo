@@ -11,7 +11,7 @@
    - foto: foto del premio gordo de la partida (bingo o antiquina).
    - fotoLinea: foto del premio de la línea. Si no existe, se muestra la
      ilustración del cartón.
-   Las fotos van en la carpeta premios/ (jpg, png o webp; mejor horizontales).
+   Las fotos van en la carpeta premios/ (png; mejor horizontales).
    ========================================================================== */
 window.CARTONES = {
     azul:  { nombre: "azul" },
@@ -22,17 +22,17 @@ window.CARTONES = {
 window.PREMIOS = [
     { nombre: "Tele", carton: "azul", tipo: "normal",
       linea: "Detalle", bingo: "Tele",
-      foto: "premios/tele.jpg", fotoLinea: "premios/detalle.jpg" },
+      foto: "premios/tele.png", fotoLinea: "premios/detalle.png" },
 
     { nombre: "Lote de Navidad", carton: "verde", tipo: "normal",
       linea: "Detalle", bingo: "Lote de Navidad",
-      foto: "premios/lote.jpg", fotoLinea: "premios/detalle.jpg" },
+      foto: "premios/lote.png", fotoLinea: "premios/detalle.png" },
 
     { nombre: "Antiquina", carton: "rojo", tipo: "antiquina",
       premio: "AirPods",
-      foto: "premios/airpods.jpg" },
+      foto: "premios/airpods.png" },
 
     { nombre: "Jamón", carton: "rojo", tipo: "normal", continua: true,
       linea: "Detalle", bingo: "Jamón",
-      foto: "premios/jamon.jpg", fotoLinea: "premios/detalle.jpg" }
+      foto: "premios/jamon.png", fotoLinea: "premios/detalle.png" }
 ];
