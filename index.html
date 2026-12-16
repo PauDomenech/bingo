@@ -13,7 +13,7 @@
 
     <header class="cabecera">
         <img class="logo" src="assets/acebsa.png" alt="ACEBSA">
-        <h1 class="titulo">El bingo del turrón y el jamón<span class="sello-control">control</span></h1>
+        <h1 class="titulo">Del cobre al cartón, el bingo de la ilusión</h1>
         <p class="marcador"><b id="contador">0</b> de 90 <small id="restantes"></small></p>
         <div class="cabecera-acciones">
             <a class="btn btn-sutil" href="viewer.html" target="_blank" rel="noopener" title="Abrir en el proyector">
@@ -49,15 +49,9 @@
                     <kbd>Espacio</kbd>
                 </button>
                 <div class="mandos-fila">
-                    <button id="btnCanta" class="btn">¡Cantan línea! <kbd>L</kbd></button>
-                    <button id="btnComprobar" class="btn">Comprobar <kbd>C</kbd></button>
+                    <button id="btnCanta" class="btn btn-canta">¡Cantan línea! <kbd>L</kbd></button>
                     <button id="btnDeshacer" class="btn btn-sutil" title="Deshacer la última bola">Deshacer</button>
                 </div>
-                <button id="btnSeguir" class="btn btn-seguir">
-                    <span id="txtSeguir">Línea dada · pasar a bingo</span>
-                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <kbd>N</kbd>
-                </button>
             </div>
 
             <div class="ultimas-bloque">
@@ -131,9 +125,8 @@
             <span class="ajuste-titulo">Atajos</span>
             <ul class="atajos">
                 <li><kbd>Espacio</kbd> Sacar bola</li>
-                <li><kbd>L</kbd> Cantan línea / bingo / antiquina</li>
-                <li><kbd>N</kbd> Dar por buena y seguir</li>
-                <li><kbd>C</kbd> Comprobar cartón</li>
+                <li><kbd>L</kbd> Cantan línea / bingo / antiquina y comprobar</li>
+                <li><kbd>C</kbd> Comprobar un cartón sin celebrar</li>
                 <li><kbd>Esc</kbd> Cerrar celebración</li>
                 <li><kbd>R</kbd> Repetir la voz</li>
             </ul>
@@ -160,13 +153,15 @@
     <!-- Comprobar cartón -->
     <dialog class="dialogo dialogo-ancho" id="dlgComprobar">
         <form method="dialog">
-            <h3>Comprobar cartón</h3>
-            <p>Escribe los números del cartón o de la línea cantada, separados por espacios o comas.</p>
+            <h3 id="compTitulo">Comprobar cartón</h3>
+            <p id="compTexto">Escribe los números del cartón, separados por espacios o comas, y pulsa Comprobar.</p>
             <textarea id="txtCarton" rows="2" placeholder="Ej.: 4 17 23 45 68" inputmode="numeric"></textarea>
             <div class="comp-previa" id="compPrevia"></div>
+            <ol class="comp-historial" id="compHistorial" hidden></ol>
             <div class="dialogo-acciones">
-                <button value="no" class="btn btn-sutil">Cerrar</button>
-                <button value="mostrar" class="btn btn-negro" id="btnMostrarComp">Comprobar en pantalla</button>
+                <button value="seguir-jugando" class="btn btn-sutil" id="btnFalsa">Nadie la tiene, seguir jugando</button>
+                <button type="button" class="btn" id="btnMostrarComp">Comprobar en pantalla</button>
+                <button value="continuar" class="btn btn-negro" id="btnContinuar" disabled>Continuar</button>
             </div>
         </form>
     </dialog>

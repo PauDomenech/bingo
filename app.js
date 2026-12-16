@@ -34,21 +34,19 @@
 
     const TEXTO_CANTA = { linea: "¡Cantan línea!", bingo: "¡Cantan bingo!", antiquina: "¡Queda uno de pie!" };
 
-    function textoSeguir() {
+    /* Texto del botón que da por buena la jugada y pasa a lo siguiente */
+    function textoContinuar() {
         if (info.fin) return "Bingo terminado";
         const sig = B.infoPaso(info.paso + 1);
-        if (info.fase === "linea") return "Línea dada · pasar a bingo";
-        if (sig.fin) return info.fase === "antiquina" ? "Antiquina dada · terminar" : "Bingo dado · terminar";
-        return `${info.fase === "antiquina" ? "Antiquina dada" : "Bingo dado"} · seguir con ${sig.p.nombre}`;
+        if (info.fase === "linea") return "Línea válida: pasar a bingo";
+        const que = info.fase === "antiquina" ? "Antiquina válida" : "Bingo válido";
+        return sig.fin ? `${que}: terminar el bingo` : `${que}: seguir con ${sig.p.nombre}`;
     }
 
     function refrescarPartida() {
         const canta = $("#btnCanta");
         canta.firstChild.textContent = (TEXTO_CANTA[info.fase] || "¡Cantan!") + " ";
         canta.disabled = info.fin;
-        $("#btnComprobar").disabled = info.fin;
-        $("#txtSeguir").textContent = textoSeguir();
-        $("#btnSeguir").disabled = info.fin;
         $("#selPaso").value = String(info.paso);
         refrescarBoton();
     }
@@ -58,7 +56,11 @@
         escenario.procesar(lista);
         refrescarBoton();
     });
-    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado, () => info.fase));
+    B.suscribirEvento(ev => {
+        // "anuncio": volver a enseñar el aviso de la partida en todas las pantallas
+        if (ev?.tipo === "anuncio") { B.anunciar(info, null); return; }
+        B.manejarEvento(ev, () => estado, () => info.fase);
+    });
     B.suscribirPaso(n => {
         const anterior = info;
         info = B.infoPaso(n);
@@ -81,7 +83,7 @@
     }
 
     async function sacarBola() {
-        if (bloqueado || escenario.animando || estado.length >= B.TOTAL) return;
+        if (info.fin || bloqueado || escenario.animando || estado.length >= B.TOTAL) return;
         prepararAudio();
         const salidas = new Set(estado);
         const bombo = [];
@@ -133,78 +135,112 @@
         const p = B.infoPaso(0);
         if (await confirmar("¿Empezar el bingo de nuevo?", `Se vacía el bombo y se vuelve a la partida 1 (${p.p.nombre}, cartón ${p.nombreCarton}).`, "Empezar de nuevo")) {
             B.audio.parar();
-            B.emitirEvento({ tipo: "cerrar" });
+            const yaEnElPrimero = info.paso === 0;
             await B.guardarEstado([]);
             await B.guardarPaso(0);
+            // Si ya estábamos en el paso 1 no hay cambio de paso: forzamos el aviso
+            B.emitirEvento(yaEnElPrimero ? { tipo: "anuncio" } : { tipo: "cerrar" });
         }
+    }
+
+    /* Pasa al siguiente paso del programa (línea → bingo → siguiente partida) */
+    async function avanzar() {
+        if (info.fin) return;
+        const sig = B.infoPaso(info.paso + 1);
+        B.audio.parar();
+        if (B.vaciaBombo(info.paso, sig.paso)) await B.guardarEstado([]);
+        await B.guardarPaso(sig.paso);
+    }
+
+    /* ------------------------------------- Cantan → comprobar → continuar */
+    const dlgComp = $("#dlgComprobar");
+    const txtCarton = $("#txtCarton");
+    const btnMostrar = $("#btnMostrarComp");
+    const btnContinuar = $("#btnContinuar");
+    const historial = [];      // cartones comprobados en esta ronda
+    const leerNumeros = () => B.limpiar((txtCarton.value.match(/\d+/g) || []).map(Number));
+    const modo = () => (info.fase === "antiquina" ? "antiquina" : "normal");
+
+    function evaluar(nums) {
+        const anti = modo() === "antiquina";
+        const salidas = new Set(estado);
+        const bueno = n => (anti ? !salidas.has(n) : salidas.has(n));
+        const malos = nums.filter(n => !bueno(n));
+        return { bueno, malos, ok: nums.length > 0 && malos.length === 0 };
+    }
+
+    function previaComprobacion() {
+        const nums = [...new Set(leerNumeros())];
+        const { bueno, malos } = evaluar(nums);
+        const anti = modo() === "antiquina";
+        const resumen = malos.length ? (anti ? `Han salido ${malos.length}` : `Faltan ${malos.length}`) : "Todo correcto";
+        $("#compPrevia").innerHTML = nums.length
+            ? nums.map(n => `<span class="comp-ficha mini ${bueno(n) ? "si" : "no"}">${B.pad(n)}</span>`).join("") +
+              `<span class="comp-resumen ${malos.length ? "ko" : "ok"}">${resumen}</span>`
+            : "";
+        btnMostrar.disabled = nums.length === 0;
+    }
+
+    function pintarHistorial() {
+        const lista = $("#compHistorial");
+        lista.hidden = historial.length === 0;
+        lista.innerHTML = historial.map((h, i) =>
+            `<li class="${h.ok ? "ok" : "ko"}"><span>Cartón ${i + 1}</span><span>${h.nums.map(B.pad).join(" ")}</span><strong>${h.ok ? "Válido" : "No válido"}</strong></li>`).join("");
+        const algunoValido = historial.some(h => h.ok);
+        btnContinuar.disabled = !algunoValido;
+        btnContinuar.textContent = textoContinuar();
+        btnMostrar.textContent = historial.length ? "Comprobar otro cartón" : "Comprobar en pantalla";
+        $("#compTexto").textContent = historial.length
+            ? (algunoValido
+                ? "Si alguien más la ha cantado, escribe su cartón y compruébalo. Cuando estén todos, pulsa Continuar."
+                : "Ese cartón no vale. Comprueba otro o sigue jugando.")
+            : (modo() === "antiquina"
+                ? "Escribe los números del cartón de quien queda de pie. Es válida si no ha salido ninguno."
+                : "Escribe los números del cartón, separados por espacios o comas, y compruébalo en pantalla.");
+    }
+
+    function abrirComprobar() {
+        if (info.fin) return;
+        historial.length = 0;
+        txtCarton.value = "";
+        $("#compTitulo").textContent = info.fase === "antiquina" ? "Comprobar antiquina" : `Comprobar ${info.nombreFase.toLowerCase()}`;
+        $("#btnFalsa").textContent = `Nadie tiene ${info.fase === "antiquina" ? "la antiquina" : info.fase === "linea" ? "línea" : "bingo"}, seguir jugando`;
+        pintarHistorial();
+        previaComprobacion();
+        if (!dlgComp.open) dlgComp.showModal();
+        txtCarton.focus();
+    }
+
+    function comprobarEnPantalla() {
+        const nums = [...new Set(leerNumeros())];
+        if (!nums.length) return;
+        historial.push({ nums, ok: evaluar(nums).ok });
+        B.emitirEvento({ tipo: "comprobacion", numeros: nums, modo: modo() });
+        txtCarton.value = "";
+        previaComprobacion();
+        pintarHistorial();
+        txtCarton.focus();
     }
 
     const cantar = () => {
         if (info.fin) return;
         prepararAudio();
         B.emitirEvento({ tipo: info.fase, premio: info.premio, foto: B.fotoDe(info) });
+        abrirComprobar();
     };
 
-    /* Da por buena la línea / bingo / antiquina y pasa al siguiente paso del programa */
-    async function seguir() {
-        if (info.fin || escenario.animando) return;
-        const sig = B.infoPaso(info.paso + 1);
-        const vacia = B.vaciaBombo(info.paso, sig.paso);
-        let titulo, texto;
-        if (info.fase === "linea") {
-            titulo = "¿Línea válida?";
-            texto = `Pasamos a bingo (premio: ${info.p.bingo}) con el mismo cartón y las mismas bolas.`;
-        } else if (sig.fin) {
-            titulo = info.fase === "antiquina" ? "¿Antiquina válida?" : "¿Bingo válido?";
-            texto = "Era la última partida: se termina el bingo.";
-        } else {
-            titulo = info.fase === "antiquina" ? "¿Antiquina válida?" : "¿Bingo válido?";
-            texto = `Siguiente: ${sig.p.nombre}, cartón ${sig.nombreCarton}, jugando a ${sig.nombreFase.toLowerCase()}. ` +
-                (vacia ? "Las bolas vuelven al bombo." : "Se sigue con las mismas bolas.");
-        }
-        if (!(await confirmar(titulo, texto, "Sí, seguir"))) return;
-        B.audio.parar();
-        B.emitirEvento({ tipo: "cerrar" });
-        if (vacia) await B.guardarEstado([]);
-        await B.guardarPaso(sig.paso);
-    }
-
-    /* ------------------------------------------------------ Comprobar cartón */
-    const dlgComp = $("#dlgComprobar");
-    const txtCarton = $("#txtCarton");
-    const leerNumeros = () => B.limpiar((txtCarton.value.match(/\d+/g) || []).map(Number));
-
-    function previaComprobacion() {
-        const anti = info.fase === "antiquina";
-        const salidas = new Set(estado);
-        const nums = [...new Set(leerNumeros())];
-        const bueno = n => anti ? !salidas.has(n) : salidas.has(n);
-        const malos = nums.filter(n => !bueno(n));
-        const resumen = malos.length ? (anti ? `Han salido ${malos.length}` : `Faltan ${malos.length}`) : "Todo correcto";
-        $("#compPrevia").innerHTML = nums.length
-            ? nums.map(n => `<span class="comp-ficha mini ${bueno(n) ? "si" : "no"}">${B.pad(n)}</span>`).join("") +
-              `<span class="comp-resumen ${malos.length ? "ko" : "ok"}">${resumen}</span>`
-            : "";
-        $("#btnMostrarComp").disabled = nums.length === 0;
-    }
     txtCarton.addEventListener("input", previaComprobacion);
-    function abrirComprobar() {
-        if (info.fin) return;
-        const anti = info.fase === "antiquina";
-        $("#dlgComprobar h3").textContent = anti ? "Comprobar antiquina" : "Comprobar cartón";
-        $("#dlgComprobar p").textContent = anti
-            ? "Escribe los números del cartón de quien queda de pie. Es válida si no ha salido ninguno."
-            : "Escribe los números del cartón o de la línea cantada, separados por espacios o comas.";
-        previaComprobacion();
-        dlgComp.showModal();
-        txtCarton.focus();
-        txtCarton.select();
-    }
-    dlgComp.addEventListener("close", () => {
-        if (dlgComp.returnValue === "mostrar") B.emitirEvento({ tipo: "comprobacion", numeros: leerNumeros(), modo: info.fase === "antiquina" ? "antiquina" : "normal" });
-    });
+    btnMostrar.addEventListener("click", comprobarEnPantalla);
     txtCarton.addEventListener("keydown", e => {
-        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (leerNumeros().length) dlgComp.close("mostrar"); }
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); comprobarEnPantalla(); }
+    });
+    dlgComp.addEventListener("close", async () => {
+        if (dlgComp.returnValue === "continuar") {
+            B.emitirEvento({ tipo: "cerrar" });
+            await avanzar();
+        } else if (dlgComp.returnValue === "seguir-jugando") {
+            B.emitirEvento({ tipo: "cerrar" });
+        }
     });
 
     /* --------------------------------------------------------------- Ajustes */
@@ -300,8 +336,6 @@
     $("#btnDeshacer").addEventListener("click", deshacer);
     $("#btnReset").addEventListener("click", reiniciar);
     $("#btnCanta").addEventListener("click", cantar);
-    $("#btnSeguir").addEventListener("click", seguir);
-    $("#btnComprobar").addEventListener("click", abrirComprobar);
 
     document.addEventListener("keydown", e => {
         if (document.querySelector("dialog[open]") || document.querySelector(".acceso")) return;
@@ -309,7 +343,6 @@
         const k = e.key.toLowerCase();
         if ((k === " " || k === "enter") && !e.target.closest("button, a")) { e.preventDefault(); sacarBola(); }
         else if (k === "l" || k === "b") cantar();
-        else if (k === "n") seguir();
         else if (k === "c") { e.preventDefault(); abrirComprobar(); }
         else if (k === "r" && estado[0]) { prepararAudio().then(() => B.audio.cantar(estado[0])); }
         else if (k === "escape") { cerrarAjustes(); B.emitirEvento({ tipo: "cerrar" }); B.cerrarOverlay(); }

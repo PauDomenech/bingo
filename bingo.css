@@ -142,7 +142,7 @@ kbd {
 .ahora-texto { min-width: 0; }
 .ahora-partida { margin: 0; display: flex; align-items: center; gap: 9px; font-size: clamp(13px, 1.7vh, 16px); color: var(--tenue); }
 .ahora-titulo {
-    margin: 2px 0 0;
+    margin: .22em 0 0;
     font-size: clamp(38px, 6.6vh, 72px);
     font-weight: 850; font-stretch: 72%;
     line-height: .95; letter-spacing: -.01em;
@@ -340,7 +340,9 @@ kbd {
 .btn-principal:active:not(:disabled) { transform: scale(.985); }
 .btn-principal:disabled { background: var(--fondo-3); color: var(--tenue); cursor: default; }
 .btn-principal:disabled kbd { display: none; }
-.mandos-fila { display: grid; grid-template-columns: 1.3fr 1fr .8fr; gap: 8px; }
+.mandos-fila { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.btn-canta { height: 46px; font-size: 15px; }
+.mandos-fila .btn-sutil { height: 46px; }
 
 .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -444,6 +446,18 @@ input[type="range"] { width: 100%; accent-color: var(--cobre); }
 .comp-ficha.mini { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 750; border: 1.5px solid var(--apagado); color: var(--tenue); }
 .comp-ficha.mini.si { background: var(--tinta); border-color: var(--tinta); color: #FFFFFF; }
 .comp-ficha.mini.no { border-color: var(--marca); color: #D11F16; }
+.comp-historial { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.comp-historial li {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center;
+    padding: 10px 14px; border-radius: 10px;
+    background: var(--fondo-3); font-size: 14px;
+}
+.comp-historial li span:first-child { font-weight: 650; }
+.comp-historial li span:nth-child(2) { color: var(--tenue); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-historial li.ok strong { color: var(--bien); }
+.comp-historial li.ko strong { color: var(--marca); }
+.dialogo-ancho .dialogo-acciones { flex-wrap: wrap; }
+.dialogo-ancho .dialogo-acciones .btn-sutil { margin-right: auto; }
 .comp-resumen { margin-left: 8px; font-size: 14px; font-weight: 700; }
 .comp-resumen.ok { color: var(--bien); }
 .comp-resumen.ko { color: #D11F16; }

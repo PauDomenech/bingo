@@ -14,7 +14,10 @@
 
     let info = B.infoPaso(0), pasoCargado = false;
     B.suscribirEstado(lista => { estado = lista; escenario.procesar(lista); });
-    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado, () => info.fase));
+    B.suscribirEvento(ev => {
+        if (ev?.tipo === "anuncio") { B.anunciar(info, null); return; }
+        B.manejarEvento(ev, () => estado, () => info.fase);
+    });
     B.suscribirPaso(n => {
         const anterior = info;
         info = B.infoPaso(n);
