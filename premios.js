@@ -43,5 +43,9 @@ window.MUSICA = [
     "musica/fondo-1.mp3",
     "musica/fondo-2.mp3",
     "musica/fondo-3.mp3",
-    "musica/fondo-4.mp3"
+    "musica/fondo-4.mp3",
+    "musica/fondo-5.mp3",
+    "musica/fondo-6.mp3",
+    "musica/fondo-7.mp3",
+    "musica/fondo-8.mp3"
 ];
