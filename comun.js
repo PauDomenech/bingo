@@ -418,27 +418,45 @@
         /* ---------- Música de fondo: suena en bucle y baja cuando se canta ---------- */
         const musica = (() => {
             const el = new Audio();
-            el.loop = true;
             el.preload = "auto";
             let nodo = null, g = null, temporizador = null, urlActual = "", objetoURL = "";
+            // Lista de canciones (premios.js → window.MUSICA). Se reproducen en orden y vuelven a empezar.
+            const lista = () => (Array.isArray(window.MUSICA) && window.MUSICA.length ? window.MUSICA : ["musica/fondo.mp3"]);
+            let indice = 0, propia = false, fallos = 0;
             const vol = () => Number(prefs.leer("musica-vol", 0.35));
             const baja = () => Number(prefs.leer("musica-baja", 0.2));   // fracción del volumen mientras se canta
             let bajada = false;
 
+            el.addEventListener("ended", () => {
+                // Con varias partes, al acabar una empieza la siguiente
+                if (el.loop) return;
+                indice = (indice + 1) % lista().length;
+                cargar().then(() => el.play().catch(() => {}));
+            });
+            el.addEventListener("playing", () => { fallos = 0; });
             el.addEventListener("error", () => {
-                if (urlActual) aviso(`No encuentro la canción (${urlActual.startsWith("blob:") ? "elegida en Ajustes" : urlActual}). Déjala en musica/fondo.mp3`, 6000);
+                if (!urlActual) return;
+                if (!propia && lista().length > 1 && fallos < lista().length) {
+                    fallos++;
+                    indice = (indice + 1) % lista().length;
+                    cargar().then(() => el.play().catch(() => {}));
+                    return;
+                }
+                aviso(`No encuentro la música (${urlActual.startsWith("blob:") ? "canción elegida en Ajustes" : urlActual}). Revisa la carpeta musica/`, 6000);
             });
 
             async function fuenteMusica() {
                 try {
                     const blob = await almacen.leer("musica");
                     if (blob) {
-                        if (objetoURL) URL.revokeObjectURL(objetoURL);
-                        objetoURL = URL.createObjectURL(blob);
+                        propia = true;
+                        if (!objetoURL) objetoURL = URL.createObjectURL(blob);
                         return { url: objetoURL, nombre: blob.name || "canción elegida" };
                     }
                 } catch {}
-                return { url: "musica/fondo.mp3", nombre: "musica/fondo.mp3" };
+                propia = false;
+                const l = lista();
+                return { url: l[indice % l.length], nombre: l.length > 1 ? `musica/ (${l.length} partes seguidas)` : l[0] };
             }
 
             function conectar() {
@@ -465,6 +483,7 @@
 
             async function cargar() {
                 const f = await fuenteMusica();
+                el.loop = propia || lista().length === 1;
                 if (f.url !== urlActual) { urlActual = f.url; el.src = f.url; }
                 return f;
             }
@@ -491,6 +510,7 @@
                 aplicarVolumen() { rampa(bajada ? vol() * baja() : vol(), 0.2); },
                 async cambiarArchivo(fichero) {
                     if (fichero) await almacen.guardar("musica", fichero); else await almacen.borrar("musica");
+                    if (objetoURL) { URL.revokeObjectURL(objetoURL); objetoURL = ""; }
                     const sonaba = !el.paused;
                     const f = await cargar();
                     if (sonaba) { try { await el.play(); } catch {} }

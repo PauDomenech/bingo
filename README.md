@@ -56,11 +56,11 @@ Reglas de Firebase necesarias:
 
 ## Fotos de los premios
 
-Deja las fotos en **`premios/`** con los nombres que indica `premios/LEEME.txt` (tele.jpg, lote.jpg, airpods.jpg, jamon.jpg, detalle.jpg). Salen en el programa del pie, junto a lo que se juega, en el aviso de cambio de partida y en la celebración. Si falta una, se ve el dibujo del cartón.
+Deja las fotos en **`premios/`** con los nombres que indica `premios/LEEME.txt` (tele.png, lote.png, airpods.png, jamon.png, detalle.png). Salen en el programa del pie, junto a lo que se juega, en el aviso de cambio de partida y en la celebración. Si falta una, se ve el dibujo del cartón.
 
 ## Música de fondo
 
-Deja la canción en **`musica/fondo.mp3`**. Suena en bucle y baja sola cuando se canta un número o hay celebración. En Ajustes: encender/apagar, volumen, cuánto baja al cantar, elegir otra canción (se guarda en ese navegador) y *Probar bajada*. En la pantalla de invitados hay un botón de nota musical arriba a la derecha (sale al mover el ratón).
+La canción está partida en **`musica/fondo-1.mp3` … `fondo-4.mp3`** (unos 20 MB cada una, para poder subirlas a GitHub). Suenan seguidas en bucle y baja sola cuando se canta un número o hay celebración. En Ajustes: encender/apagar, volumen, cuánto baja al cantar, elegir otra canción (se guarda en ese navegador) y *Probar bajada*. En la pantalla de invitados hay un botón de nota musical arriba a la derecha (sale al mover el ratón).
 
 ## Voces
 

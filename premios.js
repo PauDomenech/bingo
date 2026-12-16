@@ -36,3 +36,12 @@ window.PREMIOS = [
       linea: "Detalle", bingo: "Jamón",
       foto: "premios/jamon.png", fotoLinea: "premios/detalle.png" }
 ];
+
+/* Música de fondo: se reproducen en este orden y al acabar vuelve a empezar.
+   Está partida en trozos de ~20 MB para poder subirla a GitHub. */
+window.MUSICA = [
+    "musica/fondo-1.mp3",
+    "musica/fondo-2.mp3",
+    "musica/fondo-3.mp3",
+    "musica/fondo-4.mp3"
+];

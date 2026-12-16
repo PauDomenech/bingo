@@ -251,7 +251,7 @@
     const pintarArchivo = async () => {
         const nombre = await B.audio.musica.nombre();
         $("#musicaArchivo").textContent = "Canción: " + nombre;
-        $("#musicaQuitar").hidden = nombre === "musica/fondo.mp3";
+        $("#musicaQuitar").hidden = nombre.startsWith("musica/");
     };
     pintarArchivo();
     $("#musicaFichero").addEventListener("change", async e => {
