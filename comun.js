@@ -157,6 +157,129 @@
         return Promise.resolve();
     }
 
+
+    /* ------------------------------------------------- Programa de premios */
+    const PREMIOS = Array.isArray(window.PREMIOS) && window.PREMIOS.length ? window.PREMIOS
+        : [{ nombre: "Bingo", carton: "rojo", tipo: "normal", linea: "Línea", bingo: "Bingo" }];
+    // Lista plana de pasos: cada partida normal tiene línea y bingo; la antiquina, un solo paso
+    const PASOS = [];
+    PREMIOS.forEach((p, i) => {
+        if (p.tipo === "antiquina") PASOS.push({ partida: i, fase: "antiquina" });
+        else { PASOS.push({ partida: i, fase: "linea" }); PASOS.push({ partida: i, fase: "bingo" }); }
+    });
+    const NOMBRE_FASE = { linea: "Línea", bingo: "Bingo", antiquina: "Antiquina" };
+
+    function infoPaso(paso) {
+        const n = Math.max(0, Math.min(PASOS.length, Number(paso) || 0));
+        if (n >= PASOS.length) {
+            return { paso: n, fin: true, partida: null, total: PREMIOS.length, carton: PREMIOS[PREMIOS.length - 1].carton };
+        }
+        const { partida, fase } = PASOS[n];
+        const p = PREMIOS[partida];
+        const premio = fase === "antiquina" ? p.premio : p[fase];
+        return {
+            paso: n, fin: false, fase, partida, total: PREMIOS.length,
+            p, carton: p.carton, premio,
+            nombreFase: NOMBRE_FASE[fase],
+            nombreCarton: (window.CARTONES?.[p.carton]?.nombre) || p.carton
+        };
+    }
+
+    // ¿Al pasar de "desde" a "hasta" hay que vaciar el bombo?
+    function vaciaBombo(desde, hasta) {
+        const a = infoPaso(desde), b = infoPaso(hasta);
+        if (b.fin) return false;
+        if (a.fin) return true;
+        return a.partida !== b.partida && !b.p.continua;
+    }
+
+    /* ------------------------------------------------------- Paso actual */
+    const RUTA_PASO = "bingo/paso";
+    const CLAVE_PASO = "acebsa-bingo-paso";
+    const oyentesPaso = new Set();
+    let pasoSinPermiso = false;
+
+    const leerPasoLocal = () => { try { return Number(localStorage.getItem(CLAVE_PASO)) || 0; } catch { return 0; } };
+
+    function suscribirPaso(fn) {
+        oyentesPaso.add(fn);
+        if (oyentesPaso.size > 1) return;
+        canal?.addEventListener("message", e => { if (e.data?.tipo === "paso") emitirLocal(oyentesPaso, Number(e.data.paso) || 0); });
+        window.addEventListener("storage", e => {
+            if (e.key === CLAVE_PASO && (modoLocal || pasoSinPermiso)) emitirLocal(oyentesPaso, Number(e.newValue) || 0);
+        });
+        if (db && !modoLocal) {
+            db.ref(RUTA_PASO).on("value", s => emitirLocal(oyentesPaso, Number(s.val()) || 0), err => {
+                console.warn("Firebase (paso):", err);
+                pasoSinPermiso = true;
+                emitirLocal(oyentesPaso, leerPasoLocal());
+            });
+        } else {
+            emitirLocal(oyentesPaso, leerPasoLocal());
+        }
+    }
+
+    function guardarPaso(paso) {
+        const n = Math.max(0, Math.min(PASOS.length, Number(paso) || 0));
+        try { localStorage.setItem(CLAVE_PASO, String(n)); } catch {}
+        const local = () => { canal?.postMessage({ tipo: "paso", paso: n }); emitirLocal(oyentesPaso, n); };
+        if (db && !modoLocal && !pasoSinPermiso) {
+            return db.ref(RUTA_PASO).set(n).catch(err => {
+                // Si las reglas aún no incluyen "paso", no rompemos el resto de la sincronización
+                console.warn("Firebase no deja guardar el paso", err);
+                pasoSinPermiso = true;
+                aviso("Falta la regla \"paso\" en Firebase: la partida solo se sincroniza en este navegador", 6000);
+                local();
+            });
+        }
+        local();
+        return Promise.resolve();
+    }
+
+    function aplicarTema(info) {
+        document.documentElement.dataset.carton = info.carton || "rojo";
+    }
+
+    /* Tira con el programa completo de premios */
+    function pintarPrograma(caja, info) {
+        if (!caja) return;
+        caja.innerHTML = PREMIOS.map((p, i) => {
+            const estado = info.fin || i < info.partida ? "hecho" : i === info.partida ? "actual" : "pendiente";
+            const detalle = p.tipo === "antiquina"
+                ? `<span>Premio: ${p.premio}</span>`
+                : `<span>Línea: ${p.linea}</span><span>Bingo: ${p.bingo}</span>`;
+            const ahora = estado === "actual"
+                ? `<em class="prog-ahora">${info.fase === "antiquina" ? "Jugando" : "Ahora: " + info.nombreFase.toLowerCase()}</em>` : "";
+            const enlace = p.continua ? `<span class="prog-enlace" title="Mismo cartón y mismas bolas">mismas bolas</span>` : "";
+            return `${enlace}<div class="prog-item ${estado}" data-carton="${p.carton}">
+                <span class="prog-num">${estado === "hecho"
+                    ? `<svg viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+                    : i + 1}</span>
+                <div class="prog-texto">
+                    <strong>${p.nombre}</strong>
+                    <small><i class="punto-carton"></i>Cartón ${(window.CARTONES?.[p.carton]?.nombre) || p.carton}</small>
+                    <div class="prog-detalle">${detalle}</div>
+                </div>
+                ${ahora}
+            </div>`;
+        }).join("");
+    }
+
+    /* Rótulo "Ahora jugamos" encima de la bola */
+    function pintarAhora(caja, info) {
+        if (!caja) return;
+        if (info.fin) {
+            caja.innerHTML = `<p class="ahora-eyebrow">Bingo terminado</p><h2 class="ahora-titulo">¡Gracias por jugar!</h2>`;
+            return;
+        }
+        const regla = info.fase === "antiquina"
+            ? `<p class="ahora-regla">Todos de pie. Si sale uno de tus números, siéntate. Gana el último que quede de pie.</p>` : "";
+        caja.innerHTML = `
+            <p class="ahora-eyebrow"><span>Partida ${info.partida + 1} de ${info.total}</span><span class="chip-carton"><i class="punto-carton"></i>Cartón ${info.nombreCarton}</span></p>
+            <h2 class="ahora-titulo">${info.nombreFase}<span class="ahora-premio">${info.premio}</span></h2>
+            ${regla}`;
+    }
+
     /* ------------------------------------------------------------------ Audio */
     const audio = (() => {
         const CARPETAS = { mejorada: "aud_mejorada", original: "aud" };
@@ -504,6 +627,11 @@
     }
 
     /* ------------------------------------------- Lluvia de bolas (física 2D) */
+    const TONOS = {
+        rojo:  ["#ff8b80", "#f2463b", "#E3241B", "#7a0b06"],
+        azul:  ["#9cc0ff", "#4a86ee", "#1E63D6", "#0a2c6e"],
+        verde: ["#8fe3b3", "#37b872", "#1B9A57", "#09462a"]
+    };
     function lluviaDeBolas(lienzo, numeros) {
         const ctx = lienzo.getContext("2d");
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -524,7 +652,8 @@
             c.width = c.height = s;
             const g = c.getContext("2d"), m = s / 2, r = R * dpr;
             let gr = g.createRadialGradient(m - r * .35, m - r * .45, r * .05, m, m, r);
-            gr.addColorStop(0, "#ff8075"); gr.addColorStop(.3, "#ee3a2f"); gr.addColorStop(.65, "#E3241B"); gr.addColorStop(1, "#9c120c");
+            const col = TONOS[document.documentElement.dataset.carton] || TONOS.rojo;
+            gr.addColorStop(0, col[0]); gr.addColorStop(.3, col[1]); gr.addColorStop(.65, col[2]); gr.addColorStop(1, col[3]);
             g.fillStyle = gr; g.beginPath(); g.arc(m, m, r, 0, Math.PI * 2); g.fill();
             gr = g.createRadialGradient(m - r * .12, m - r * .15, 0, m, m, r * .6);
             gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#ececea");
@@ -628,49 +757,58 @@
 
     const conSonido = () => prefs.leer("sonido-" + PAGINA, PAGINA === "control");
 
-    function celebrar(tipo, salidas = []) {
-        const bingo = tipo === "bingo";
+    function celebrar(tipo, salidas = [], premio = "") {
+        const palabra = NOMBRE_FASE[tipo] || "Bingo";
+        const pastilla = tipo === "bingo" ? "Tenemos" : tipo === "antiquina" ? "Queda uno de pie" : "Han cantado";
         const o = abrirOverlay(`
             <div class="cel">
-                <span class="cel-pastilla">${bingo ? "Tenemos" : "Han cantado"}</span>
-                <h2 class="cel-palabra"><span class="mascara"><span>${bingo ? "Bingo" : "Línea"}</span></span><i class="cel-punto"></i></h2>
+                <span class="cel-pastilla">${pastilla}</span>
+                <h2 class="cel-palabra"><span class="mascara"><span>${palabra}</span></span><i class="cel-punto"></i></h2>
+                ${premio ? `<p class="cel-premio">Premio <strong>${premio}</strong></p>` : ""}
                 <p class="cel-sub">Comprobando cartón<span class="puntos"><i></i><i></i><i></i></span></p>
             </div>`, "celebracion", 12000);
-        if (conSonido()) audio.fanfarria(tipo);
-        llover(o, salidas, bingo ? Math.min(90, Math.max(60, salidas.length)) : 26);
+        if (conSonido()) audio.fanfarria(tipo === "linea" ? "linea" : "bingo");
+        llover(o, salidas, tipo === "linea" ? 26 : Math.min(90, Math.max(60, salidas.length)));
     }
 
-    function comprobar(numeros, salidas) {
+    /* modo "antiquina": el cartón es bueno si NINGUNO de sus números ha salido */
+    function comprobar(numeros, salidas, modo = "normal") {
+        const anti = modo === "antiquina";
         const set = new Set(salidas);
         const lista = [...new Set(limpiar(numeros))];
-        const faltan = lista.filter(n => !set.has(n));
-        const ok = lista.length > 0 && faltan.length === 0;
+        const bueno = n => anti ? !set.has(n) : set.has(n);
+        const malos = lista.filter(n => !bueno(n));
+        const ok = lista.length > 0 && malos.length === 0;
         const PASO = 260, INICIO = 500;
         const fin = INICIO + lista.length * PASO + 200;
+        const TIC = `<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        const CRUZ = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
         const fichas = lista.map((n, i) => `
-            <div class="comp-item ${set.has(n) ? "si" : "no"}" style="--d:${INICIO + i * PASO}ms">
+            <div class="comp-item ${bueno(n) ? "si" : "no"}${anti ? " anti" : ""}" style="--d:${INICIO + i * PASO}ms">
                 <span class="comp-bola"><b>${pad(n)}</b></span>
-                <span class="comp-marca">${set.has(n)
-                    ? `<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-                    : `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`}</span>
+                <span class="comp-marca">${bueno(n) ? TIC : CRUZ}</span>
             </div>`).join("");
-        const salieron = lista.length - faltan.length;
+        let titulo, detalle;
+        if (anti) {
+            titulo = ok ? "Antiquina correcta" : malos.length === 1 ? "Ha salido un número" : `Han salido ${malos.length} números`;
+            detalle = ok ? `No ha salido ninguno de los ${lista.length} números` : `Ya habían salido: ${malos.map(pad).join(", ")}`;
+        } else {
+            titulo = ok ? "Cartón correcto" : malos.length === 1 ? "Falta un número" : `Faltan ${malos.length} números`;
+            detalle = ok ? `Han salido los ${lista.length} números` : `Han salido ${lista.length - malos.length} de ${lista.length} · no ha salido ${malos.map(pad).join(", ")}`;
+        }
         const o = abrirOverlay(`
             <div class="comp-tarjeta" style="--fin:${fin}ms;--dur:${fin - INICIO}ms">
                 <div class="comp-progreso"><span></span></div>
                 <div class="comp-cabeza">
-                    <span class="comp-etiqueta">Comprobación de cartón</span>
-                    <span class="comp-cuenta">${lista.length} números</span>
+                    <span class="comp-etiqueta">${anti ? "Comprobación de antiquina" : "Comprobación de cartón"}</span>
+                    <span class="comp-cuenta">${anti ? "no debe haber salido ninguno" : `${lista.length} números`}</span>
                 </div>
                 <div class="comp-rejilla">${fichas}</div>
                 <div class="comp-veredicto ${ok ? "ok" : "ko"}">
                     <span class="comp-icono">${ok
                         ? `<svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
                         : `<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`}</span>
-                    <div>
-                        <strong>${ok ? "Cartón correcto" : faltan.length === 1 ? "Falta un número" : `Faltan ${faltan.length} números`}</strong>
-                        <span>${ok ? `Han salido los ${lista.length} números` : `Han salido ${salieron} de ${lista.length} · no ha salido ${faltan.map(pad).join(", ")}`}</span>
-                    </div>
+                    <div><strong>${titulo}</strong><span>${detalle}</span></div>
                 </div>
             </div>`, "comprobacion", 20000);
         o.querySelector(".comp-tarjeta").addEventListener("click", e => e.stopPropagation());
@@ -679,13 +817,59 @@
             if (!o.isConnected) return;
             if (ok) { llover(o, salidas, 40); if (conSonido()) audio.fanfarria("bingo"); }
         }, fin);
-        return { ok, faltan, total: lista.length };
+        return { ok, malos, total: lista.length };
     }
 
-    function manejarEvento(ev, salidas) {
+    /* Anuncio al cambiar de paso: qué se juega, qué premio y con qué cartón */
+    function anunciar(info, anterior) {
+        if (info.fin) {
+            const o = abrirOverlay(`
+                <div class="cel">
+                    <span class="cel-pastilla">Bingo de Navidad</span>
+                    <h2 class="cel-palabra cel-palabra-mini"><span class="mascara"><span>Fin del bingo</span></span><i class="cel-punto"></i></h2>
+                    <p class="cel-sub">Gracias a todos por jugar. ¡Felices fiestas!</p>
+                </div>`, "celebracion", 15000);
+            llover(o, [], 60);
+            return;
+        }
+        const nueva = !anterior || anterior.fin || anterior.partida !== info.partida;
+        const mismasBolas = nueva && info.p.continua && anterior && anterior.partida === info.partida - 1;
+        let titulo, texto;
+        if (info.fase === "antiquina") {
+            titulo = "Antiquina";
+            texto = "Todos de pie. Si sale uno de tus números, siéntate. Gana el último que quede de pie.";
+        } else if (info.fase === "linea") {
+            titulo = "Jugamos a línea";
+            texto = mismasBolas
+                ? `Seguimos con el cartón ${info.nombreCarton} y las mismas bolas. Ahora vamos a por la línea.`
+                : nueva ? `Preparad el cartón ${info.nombreCarton}. Empieza una partida nueva.` : `Seguimos con el cartón ${info.nombreCarton}.`;
+        } else {
+            titulo = "Ahora, a bingo";
+            texto = `Seguimos con el cartón ${info.nombreCarton} y las mismas bolas. Ahora, cartón completo.`;
+        }
+        const filas = Array.from({ length: 3 }, (_, r) =>
+            `<div class="mini-fila">${Array.from({ length: 9 }, (_, c) => `<i class="${(r * 7 + c * 3) % 5 < 2 ? "lleno" : ""}"></i>`).join("")}</div>`).join("");
+        const o = abrirOverlay(`
+            <div class="anuncio" data-carton="${info.carton}">
+                <div class="anuncio-carton" aria-hidden="true">
+                    <div class="mini-carton">${filas}</div>
+                    <span>Cartón ${info.nombreCarton}</span>
+                </div>
+                <div class="anuncio-texto">
+                    <span class="cel-pastilla">Partida ${info.partida + 1} de ${info.total} · ${info.p.nombre}</span>
+                    <h2 class="anuncio-titulo">${titulo}</h2>
+                    <p class="anuncio-premio">Premio <strong>${info.premio}</strong></p>
+                    <p class="anuncio-sub">${texto}</p>
+                </div>
+            </div>`, "anunciando", 10000);
+        o.querySelector(".anuncio").addEventListener("click", () => cerrarOverlay());
+        if (conSonido()) audio.campanilla();
+    }
+
+    function manejarEvento(ev, salidas, modo = () => "normal") {
         if (!ev) return;
-        if (ev.tipo === "linea" || ev.tipo === "bingo") celebrar(ev.tipo, salidas());
-        else if (ev.tipo === "comprobacion") comprobar(ev.numeros, salidas());
+        if (["linea", "bingo", "antiquina"].includes(ev.tipo)) celebrar(ev.tipo, salidas(), ev.premio || "");
+        else if (ev.tipo === "comprobacion") comprobar(ev.numeros, salidas(), ev.modo || modo());
         else if (ev.tipo === "cerrar") cerrarOverlay();
     }
 
@@ -731,6 +915,7 @@
         get hayFirebase() { return !!db && !modoLocal; },
         iniciar({ pagina }) { PAGINA = pagina; document.documentElement.dataset.pagina = pagina; },
         suscribirEstado, guardarEstado, suscribirEvento, emitirEvento,
-        audio, Escenario, celebrar, comprobar, cerrarOverlay, manejarEvento, nieve
+        audio, Escenario, celebrar, comprobar, cerrarOverlay, manejarEvento, nieve,
+        PREMIOS, PASOS, infoPaso, vaciaBombo, suscribirPaso, guardarPaso, aplicarTema, pintarPrograma, pintarAhora, anunciar
     };
 })();

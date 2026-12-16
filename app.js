@@ -9,6 +9,8 @@
     const txtSacar = btnSacar.querySelector(".btn-principal-txt");
 
     let estado = [];          // última lista recibida (más reciente primero)
+    let info = B.infoPaso(0); // paso actual del programa de premios
+    let pasoCargado = false;
     let bloqueado = false;    // evita sacar dos bolas a la vez
     let seguro = null;
 
@@ -24,9 +26,31 @@
 
     function refrescarBoton() {
         const vacio = estado.length >= B.TOTAL;
-        btnSacar.disabled = vacio || bloqueado || escenario.animando;
-        txtSacar.textContent = vacio ? "Bombo vacío" : (bloqueado || escenario.animando) ? "Girando…" : "Sacar bola";
+        btnSacar.disabled = info.fin || vacio || bloqueado || escenario.animando;
+        txtSacar.textContent = info.fin ? "Bingo terminado" : vacio ? "Bombo vacío"
+            : (bloqueado || escenario.animando) ? "Girando…" : "Sacar bola";
         $("#btnDeshacer").disabled = estado.length === 0 || escenario.animando;
+    }
+
+    const TEXTO_CANTA = { linea: "¡Cantan línea!", bingo: "¡Cantan bingo!", antiquina: "¡Queda uno de pie!" };
+
+    function textoSeguir() {
+        if (info.fin) return "Bingo terminado";
+        const sig = B.infoPaso(info.paso + 1);
+        if (info.fase === "linea") return "Línea dada · pasar a bingo";
+        if (sig.fin) return info.fase === "antiquina" ? "Antiquina dada · terminar" : "Bingo dado · terminar";
+        return `${info.fase === "antiquina" ? "Antiquina dada" : "Bingo dado"} · seguir con ${sig.p.nombre}`;
+    }
+
+    function refrescarPartida() {
+        const canta = $("#btnCanta");
+        canta.firstChild.textContent = (TEXTO_CANTA[info.fase] || "¡Cantan!") + " ";
+        canta.disabled = info.fin;
+        $("#btnComprobar").disabled = info.fin;
+        $("#txtSeguir").textContent = textoSeguir();
+        $("#btnSeguir").disabled = info.fin;
+        $("#selPaso").value = String(info.paso);
+        refrescarBoton();
     }
 
     B.suscribirEstado(lista => {
@@ -34,7 +58,17 @@
         escenario.procesar(lista);
         refrescarBoton();
     });
-    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado));
+    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado, () => info.fase));
+    B.suscribirPaso(n => {
+        const anterior = info;
+        info = B.infoPaso(n);
+        B.aplicarTema(info);
+        B.pintarPrograma($("#programa"), info);
+        B.pintarAhora($("#ahora"), info);
+        refrescarPartida();
+        if (pasoCargado && anterior.paso !== info.paso) B.anunciar(info, anterior);
+        pasoCargado = true;
+    });
 
     /* --------------------------------------------------------------- Acciones */
     let audioListo = false;
@@ -85,15 +119,54 @@
 
     async function reiniciar() {
         cerrarAjustes();
-        if (await confirmar("¿Reiniciar la partida?", "Se borran todas las bolas sacadas y las 90 vuelven al bombo.", "Reiniciar")) {
+        if (await confirmar("¿Vaciar las bolas de esta partida?", "Se borran las bolas sacadas y las 90 vuelven al bombo. La partida en juego no cambia.", "Vaciar")) {
             B.audio.parar();
             await B.guardarEstado([]);
             B.emitirEvento({ tipo: "cerrar" });
-            B.aviso("Partida reiniciada");
+            B.aviso("Bolas devueltas al bombo");
         }
     }
 
-    const cantar = tipo => { prepararAudio(); B.emitirEvento({ tipo }); };
+    async function empezarDeNuevo() {
+        cerrarAjustes();
+        const p = B.infoPaso(0);
+        if (await confirmar("¿Empezar el bingo de nuevo?", `Se vacía el bombo y se vuelve a la partida 1 (${p.p.nombre}, cartón ${p.nombreCarton}).`, "Empezar de nuevo")) {
+            B.audio.parar();
+            B.emitirEvento({ tipo: "cerrar" });
+            await B.guardarEstado([]);
+            await B.guardarPaso(0);
+        }
+    }
+
+    const cantar = () => {
+        if (info.fin) return;
+        prepararAudio();
+        B.emitirEvento({ tipo: info.fase, premio: info.premio });
+    };
+
+    /* Da por buena la línea / bingo / antiquina y pasa al siguiente paso del programa */
+    async function seguir() {
+        if (info.fin || escenario.animando) return;
+        const sig = B.infoPaso(info.paso + 1);
+        const vacia = B.vaciaBombo(info.paso, sig.paso);
+        let titulo, texto;
+        if (info.fase === "linea") {
+            titulo = "¿Línea válida?";
+            texto = `Pasamos a bingo (premio: ${info.p.bingo}) con el mismo cartón y las mismas bolas.`;
+        } else if (sig.fin) {
+            titulo = info.fase === "antiquina" ? "¿Antiquina válida?" : "¿Bingo válido?";
+            texto = "Era la última partida: se termina el bingo.";
+        } else {
+            titulo = info.fase === "antiquina" ? "¿Antiquina válida?" : "¿Bingo válido?";
+            texto = `Siguiente: ${sig.p.nombre}, cartón ${sig.nombreCarton}, jugando a ${sig.nombreFase.toLowerCase()}. ` +
+                (vacia ? "Las bolas vuelven al bombo." : "Se sigue con las mismas bolas.");
+        }
+        if (!(await confirmar(titulo, texto, "Sí, seguir"))) return;
+        B.audio.parar();
+        B.emitirEvento({ tipo: "cerrar" });
+        if (vacia) await B.guardarEstado([]);
+        await B.guardarPaso(sig.paso);
+    }
 
     /* ------------------------------------------------------ Comprobar cartón */
     const dlgComp = $("#dlgComprobar");
@@ -101,24 +174,33 @@
     const leerNumeros = () => B.limpiar((txtCarton.value.match(/\d+/g) || []).map(Number));
 
     function previaComprobacion() {
+        const anti = info.fase === "antiquina";
         const salidas = new Set(estado);
         const nums = [...new Set(leerNumeros())];
-        const faltan = nums.filter(n => !salidas.has(n));
+        const bueno = n => anti ? !salidas.has(n) : salidas.has(n);
+        const malos = nums.filter(n => !bueno(n));
+        const resumen = malos.length ? (anti ? `Han salido ${malos.length}` : `Faltan ${malos.length}`) : "Todo correcto";
         $("#compPrevia").innerHTML = nums.length
-            ? nums.map(n => `<span class="comp-ficha mini ${salidas.has(n) ? "si" : "no"}">${B.pad(n)}</span>`).join("") +
-              `<span class="comp-resumen ${faltan.length ? "ko" : "ok"}">${faltan.length ? `Faltan ${faltan.length}` : "Todo correcto"}</span>`
+            ? nums.map(n => `<span class="comp-ficha mini ${bueno(n) ? "si" : "no"}">${B.pad(n)}</span>`).join("") +
+              `<span class="comp-resumen ${malos.length ? "ko" : "ok"}">${resumen}</span>`
             : "";
         $("#btnMostrarComp").disabled = nums.length === 0;
     }
     txtCarton.addEventListener("input", previaComprobacion);
     function abrirComprobar() {
+        if (info.fin) return;
+        const anti = info.fase === "antiquina";
+        $("#dlgComprobar h3").textContent = anti ? "Comprobar antiquina" : "Comprobar cartón";
+        $("#dlgComprobar p").textContent = anti
+            ? "Escribe los números del cartón de quien queda de pie. Es válida si no ha salido ninguno."
+            : "Escribe los números del cartón o de la línea cantada, separados por espacios o comas.";
         previaComprobacion();
         dlgComp.showModal();
         txtCarton.focus();
         txtCarton.select();
     }
     dlgComp.addEventListener("close", () => {
-        if (dlgComp.returnValue === "mostrar") B.emitirEvento({ tipo: "comprobacion", numeros: leerNumeros() });
+        if (dlgComp.returnValue === "mostrar") B.emitirEvento({ tipo: "comprobacion", numeros: leerNumeros(), modo: info.fase === "antiquina" ? "antiquina" : "normal" });
     });
     txtCarton.addEventListener("keydown", e => {
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (leerNumeros().length) dlgComp.close("mostrar"); }
@@ -165,6 +247,15 @@
     enlazar("#optEfectos", "efectos", true);
     enlazar("#optNieve", "nieve", false, on => nieve.activar(on));
 
+    // Selector de partida (para corregir)
+    const selPaso = $("#selPaso");
+    selPaso.innerHTML = B.PASOS.map((_, i) => {
+        const p = B.infoPaso(i);
+        return `<option value="${i}">${p.partida + 1}. ${p.p.nombre} · ${p.nombreFase} (${p.premio}) · cartón ${p.nombreCarton}</option>`;
+    }).join("") + `<option value="${B.PASOS.length}">Fin del bingo</option>`;
+    selPaso.addEventListener("change", () => B.guardarPaso(Number(selPaso.value)));
+    $("#btnEmpezar").addEventListener("click", empezarDeNuevo);
+
     $("#estadoSync").textContent = B.hayFirebase ? "Sincronizado con Firebase" : "Sin Firebase: solo este navegador";
     $("#estadoSync").classList.toggle("ok", B.hayFirebase);
 
@@ -172,8 +263,8 @@
     btnSacar.addEventListener("click", sacarBola);
     $("#btnDeshacer").addEventListener("click", deshacer);
     $("#btnReset").addEventListener("click", reiniciar);
-    $("#btnLinea").addEventListener("click", () => cantar("linea"));
-    $("#btnBingo").addEventListener("click", () => cantar("bingo"));
+    $("#btnCanta").addEventListener("click", cantar);
+    $("#btnSeguir").addEventListener("click", seguir);
     $("#btnComprobar").addEventListener("click", abrirComprobar);
 
     document.addEventListener("keydown", e => {
@@ -181,8 +272,8 @@
         if (e.target.closest("input, textarea, select")) return;
         const k = e.key.toLowerCase();
         if ((k === " " || k === "enter") && !e.target.closest("button, a")) { e.preventDefault(); sacarBola(); }
-        else if (k === "l") cantar("linea");
-        else if (k === "b") cantar("bingo");
+        else if (k === "l" || k === "b") cantar();
+        else if (k === "n") seguir();
         else if (k === "c") { e.preventDefault(); abrirComprobar(); }
         else if (k === "r" && estado[0]) { prepararAudio().then(() => B.audio.decir(estado[0])); }
         else if (k === "escape") { cerrarAjustes(); B.emitirEvento({ tipo: "cerrar" }); B.cerrarOverlay(); }

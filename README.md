@@ -25,6 +25,35 @@ docker run --rm -p 3000:3000 acebsa-bingo
 
 > No abras los HTML con doble clic (`file://`): el navegador no deja cargar los audios con Web Audio y se usa el modo simple.
 
+## Premios y partidas
+
+El programa está en **`premios.js`** (nombres, premios, color de cartón y orden). Se juega por pasos:
+
+1. Tele · cartón azul → línea (Detalle) → bingo (Tele)
+2. Lote de Navidad · cartón verde → línea (Detalle) → bingo (Lote de Navidad)
+3. Antiquina · cartón rojo → premio AirPods (todos de pie; gana el último que queda de pie)
+4. Jamón · cartón rojo, **mismas bolas que la antiquina** → línea (Detalle) → bingo (Jamón)
+
+En el control, **¡Cantan…!** (L) lanza la celebración, **Comprobar** (C) revisa el cartón (en la antiquina es válida si *no* ha salido ninguno) y **Dar por buena y seguir** (N) pasa al siguiente paso. Al cambiar de partida las bolas vuelven al bombo, salvo de la antiquina al jamón.
+En Ajustes: selector de partida (para corregir) y **Empezar de nuevo desde la partida 1**.
+
+Reglas de Firebase necesarias:
+
+```json
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "bingo": {
+      ".read": true,
+      "drawnNumbers": { ".write": true },
+      "evento": { ".write": true },
+      "paso": { ".write": true }
+    }
+  }
+}
+```
+
 ## Voces
 
 | Carpeta | Qué es |
@@ -41,7 +70,8 @@ Se elige en **Ajustes → Voz**. El volumen se puede subir hasta el 200 % (lleva
 | Tecla | Acción |
 |---|---|
 | Espacio / Enter | Sacar bola |
-| L / B | Celebrar línea / bingo en todas las pantallas |
+| L | Cantan línea / bingo / antiquina (según la fase) |
+| N | Dar por buena y pasar al siguiente paso |
 | C | Comprobar cartón (se muestra en el proyector) |
 | R | Repetir la voz de la última bola |
 | Ctrl+Z | Deshacer la última bola |

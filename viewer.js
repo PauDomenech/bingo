@@ -12,8 +12,18 @@
         contador: $("#contador"), progreso: $("#progreso"), restantes: $("#restantes")
     });
 
+    let info = B.infoPaso(0), pasoCargado = false;
     B.suscribirEstado(lista => { estado = lista; escenario.procesar(lista); });
-    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado));
+    B.suscribirEvento(ev => B.manejarEvento(ev, () => estado, () => info.fase));
+    B.suscribirPaso(n => {
+        const anterior = info;
+        info = B.infoPaso(n);
+        B.aplicarTema(info);
+        B.pintarPrograma($("#programa"), info);
+        B.pintarAhora($("#ahora"), info);
+        if (pasoCargado && anterior.paso !== info.paso) B.anunciar(info, anterior);
+        pasoCargado = true;
+    });
 
     /* ----------------------------------------------------------------- Sonido */
     // En el proyector el sonido empieza apagado: el navegador exige un clic antes de reproducir.

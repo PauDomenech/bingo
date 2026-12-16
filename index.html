@@ -33,8 +33,11 @@
         <div class="barra"><span id="progreso"></span></div>
     </header>
 
+    <nav class="programa" id="programa" aria-label="Programa de premios"></nav>
+
     <main class="escenario">
         <section class="zona-bola">
+            <div class="ahora" id="ahora" aria-live="polite"></div>
             <div class="bola-escena">
                 <div class="bola vacia" id="bola">
                     <div class="bola-etiqueta" id="etiqueta">
@@ -53,11 +56,15 @@
                     <kbd>Espacio</kbd>
                 </button>
                 <div class="mandos-fila">
-                    <button id="btnLinea" class="btn">Línea <kbd>L</kbd></button>
-                    <button id="btnBingo" class="btn">Bingo <kbd>B</kbd></button>
+                    <button id="btnCanta" class="btn">¡Cantan línea! <kbd>L</kbd></button>
                     <button id="btnComprobar" class="btn">Comprobar <kbd>C</kbd></button>
                     <button id="btnDeshacer" class="btn btn-sutil" title="Deshacer la última bola">Deshacer</button>
                 </div>
+                <button id="btnSeguir" class="btn btn-seguir">
+                    <span id="txtSeguir">Línea dada · pasar a bingo</span>
+                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <kbd>N</kbd>
+                </button>
             </div>
 
             <div class="ultimas-bloque">
@@ -88,6 +95,13 @@
         </div>
 
         <div class="ajuste">
+            <label class="ajuste-titulo" for="selPaso">Partida en juego</label>
+            <select id="selPaso" class="selector"></select>
+            <p class="ayuda">Para corregir si se ha avanzado por error. No toca las bolas.</p>
+            <button id="btnEmpezar" class="btn btn-peligro">Empezar de nuevo desde la partida 1</button>
+        </div>
+
+        <div class="ajuste">
             <span class="ajuste-titulo">Voz</span>
             <div class="segmentado" id="segVoz" role="radiogroup">
                 <button data-v="mejorada" role="radio">Mejorada</button>
@@ -113,7 +127,8 @@
             <span class="ajuste-titulo">Atajos</span>
             <ul class="atajos">
                 <li><kbd>Espacio</kbd> Sacar bola</li>
-                <li><kbd>L</kbd> Línea · <kbd>B</kbd> Bingo</li>
+                <li><kbd>L</kbd> Cantan línea / bingo / antiquina</li>
+                <li><kbd>N</kbd> Dar por buena y seguir</li>
                 <li><kbd>C</kbd> Comprobar cartón</li>
                 <li><kbd>Esc</kbd> Cerrar celebración</li>
                 <li><kbd>R</kbd> Repetir la voz</li>
@@ -122,7 +137,7 @@
 
         <div class="ajuste ajuste-final">
             <span class="estado-sync" id="estadoSync"></span>
-            <button id="btnReset" class="btn btn-peligro">Reiniciar partida</button>
+            <button id="btnReset" class="btn btn-sutil">Vaciar las bolas de esta partida</button>
         </div>
     </aside>
 
@@ -155,6 +170,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <script src="firebase-init.js"></script>
+    <script src="premios.js"></script>
     <script src="comun.js"></script>
     <script src="app.js"></script>
 
